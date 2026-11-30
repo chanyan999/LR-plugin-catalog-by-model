@@ -85,27 +85,23 @@ swiftc -O "$SCRIPT_DIR/src/analyze_cli.swift" \
   -framework Vision -framework ImageIO -framework CoreGraphics
 chmod +x "$SCRIPT_DIR/AntigravityAutoTagger.lrplugin/analyze_cli"
 
-echo "3. 編譯 AntigravityFaceGrouper Apple 備援引擎與人物分組浮動面板..."
+echo "3. 編譯 AntigravityFaceGrouper Apple 備援引擎..."
 swiftc -O "$SCRIPT_DIR/src/face_group_cli.swift" \
   -o "$SCRIPT_DIR/AntigravityFaceGrouper.lrplugin/face_group_cli" \
   -framework Vision -framework ImageIO -framework CoreGraphics
 chmod +x "$SCRIPT_DIR/AntigravityFaceGrouper.lrplugin/face_group_cli"
 
-swiftc -O "$SCRIPT_DIR/src/face_panel_app.swift" \
-  -o "$SCRIPT_DIR/engine/face_panel_app" \
-  -framework AppKit
-chmod +x "$SCRIPT_DIR/engine/face_panel_app"
-
-echo "4. 編譯 AntigravitySkinRetouch Apple 備援引擎與浮動置前面板..."
+echo "4. 編譯 AntigravitySkinRetouch Apple 備援引擎..."
 swiftc -O "$SCRIPT_DIR/src/skin_retouch_cli.swift" \
   -o "$SCRIPT_DIR/AntigravitySkinRetouch.lrplugin/skin_retouch_cli" \
   -framework Vision -framework CoreImage -framework ImageIO -framework CoreGraphics -framework Accelerate -framework UniformTypeIdentifiers
 chmod +x "$SCRIPT_DIR/AntigravitySkinRetouch.lrplugin/skin_retouch_cli"
 
-swiftc -O "$SCRIPT_DIR/src/retouch_panel_app.swift" \
-  -o "$SCRIPT_DIR/engine/retouch_panel_app" \
-  -framework AppKit
-chmod +x "$SCRIPT_DIR/engine/retouch_panel_app"
+echo "5. 編譯統一分頁式浮動工具列 (engine/unified_panel_app)..."
+swiftc -O "$SCRIPT_DIR/src/unified_panel_app.swift" \
+  -o "$SCRIPT_DIR/engine/unified_panel_app" \
+  -framework AppKit -framework CoreGraphics
+chmod +x "$SCRIPT_DIR/engine/unified_panel_app"
 
 chmod +x \
   "$SCRIPT_DIR/engine/skin_retouch_engine.py" \

@@ -43,7 +43,25 @@ local function saveThreshold(val)
     return LrTasks.execute(cmd)
 end
 
-LrTasks.startAsyncTask(function()
+local function notifyUnifiedPanel(ctrlCmd, statusTxt)
+    local pf = io.open('/tmp/agy_unified_panel.pid', 'r')
+    if not pf then return end
+    pf:close()
+    if statusTxt then
+        local sf = io.open('/tmp/agy_unified_panel_status.txt', 'w')
+        if sf then sf:write(statusTxt .. '\n'); sf:close() end
+    end
+    if ctrlCmd then
+        local cf = io.open('/tmp/agy_unified_panel_ctrl.txt', 'a')
+        if cf then cf:write(ctrlCmd .. '\n'); cf:close() end
+    end
+end
+
+LrFunctionContext.postAsyncTaskWithContext('similarityThresholdSettingsTask', function(taskCtx)
+    taskCtx:addCleanupHandler(function()
+        notifyUnifiedPanel('idle', nil)
+    end)
+
     local curThresh = loadThreshold()
 
     LrFunctionContext.callWithContext('similarityThresholdSettings', function(context)
@@ -125,6 +143,7 @@ LrTasks.startAsyncTask(function()
             local val = tonumber(props.threshold) or 0.90
             local rc = saveThreshold(val)
             if rc == 0 then
+                notifyUnifiedPanel('reload_cfg', string.format('✅ 相似度門檻已更新為 %.2f', val))
                 LrDialogs.message(
                     '設定已儲存',
                     string.format('已將相似度門檻更新為 %.2f（無需重開 Lightroom，下次執行即時生效）！', val),
@@ -133,6 +152,8 @@ LrTasks.startAsyncTask(function()
             else
                 LrDialogs.message('儲存失敗', '無法寫入 config.json，請確認已完成 ./download_models.sh 安裝。', 'critical')
             end
+        else
+            notifyUnifiedPanel(nil, '已關閉相似度設定')
         end
     end)
 end)

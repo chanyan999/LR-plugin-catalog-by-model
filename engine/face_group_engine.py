@@ -34,12 +34,53 @@ def init_cache():
         CREATE TABLE IF NOT EXISTS face_embeddings (
             cache_key TEXT PRIMARY KEY,
             num_faces INTEGER NOT NULL,
-            embs_blob BLOB NOT NULL
+            embs_blob BLOB NOT NULL,
+            sharpness_blob BLOB
         )
         """
     )
+    # Seamless schema migration for existing cache DBs created before sharpness scores
+    try:
+        conn.execute("ALTER TABLE face_embeddings ADD COLUMN sharpness_blob BLOB")
+    except sqlite3.OperationalError:
+        pass
     conn.commit()
     return conn
+
+
+def compute_face_sharpness(face_112_rgb):
+    """
+    Compute a calibrated face sharpness score in [0.0, 100.0] from an aligned 112x112 RGB face crop.
+    Combines Laplacian variance + Tenengrad Sobel gradient energy over the central eyes/nose/mouth ROI
+    with gentle exposure normalization so sharp foreground subjects score ~55-95 while bokeh/blurry
+    background passersby score ~10-30.
+    """
+    arr = face_112_rgb.astype(np.float32)
+    gray = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+    roi = gray[20:92, 20:92]
+    p95 = float(np.percentile(roi, 95))
+    scale = 200.0 / max(60.0, p95)
+    roi_n = np.clip(roi * scale, 0.0, 255.0)
+
+    lap = (
+        roi_n[:-2, 1:-1] + roi_n[2:, 1:-1] + roi_n[1:-1, :-2] + roi_n[1:-1, 2:]
+        - 4.0 * roi_n[1:-1, 1:-1]
+    )
+    lap_var = float(np.var(lap))
+
+    gx = (
+        -roi_n[:-2, :-2] + roi_n[:-2, 2:]
+        - 2.0 * roi_n[1:-1, :-2] + 2.0 * roi_n[1:-1, 2:]
+        - roi_n[2:, :-2] + roi_n[2:, 2:]
+    ) / 4.0
+    gy = (
+        -roi_n[:-2, :-2] - 2.0 * roi_n[:-2, 1:-1] - roi_n[:-2, 2:]
+        + roi_n[2:, :-2] + 2.0 * roi_n[2:, 1:-1] + roi_n[2:, 2:]
+    ) / 4.0
+    tenengrad = float(np.mean(np.hypot(gx, gy)))
+
+    raw = 0.55 * (np.log1p(lap_var) / np.log1p(600.0)) + 0.45 * (tenengrad / 28.0)
+    return float(np.clip(raw * 82.0, 0.0, 100.0))
 
 
 def make_cache_key(path, det_name, rec_name, det_thresh, use_tta):
@@ -254,6 +295,8 @@ def run_insightface_clustering(paths_file, out_lua_file, cfg, progress_file=None
     use_tta = bool(fg_cfg.get("use_tta", True))
     min_face_size = int(fg_cfg.get("min_face_size", 24))
     max_size = int(fg_cfg.get("analysis_max_size", 640))
+    sharp_filter_enabled = bool(fg_cfg.get("sharpness_filter_enabled", False))
+    sharp_thresh = float(fg_cfg.get("face_sharpness_threshold", 45.0))
     det_name = os.path.basename(det_path)
     rec_name = os.path.basename(rec_path)
 
@@ -273,18 +316,30 @@ def run_insightface_clustering(paths_file, out_lua_file, cfg, progress_file=None
     # 1. Check persistent SQLite cache first!
     conn = init_cache()
     per_photo_embs = [None] * n
+    per_photo_sharp = [None] * n
     cache_keys = [make_cache_key(p, det_name, rec_name, det_thresh, use_tta) for p in orig_paths]
     uncached_indices = []
 
     cur = conn.cursor()
     for i, ck in enumerate(cache_keys):
-        row = cur.execute("SELECT num_faces, embs_blob FROM face_embeddings WHERE cache_key = ?", (ck,)).fetchone()
+        row = cur.execute(
+            "SELECT num_faces, embs_blob, sharpness_blob FROM face_embeddings WHERE cache_key = ?",
+            (ck,),
+        ).fetchone()
         if row is not None:
-            nf, blob = row
+            nf, blob, sblob = row
             if nf == 0:
                 per_photo_embs[i] = np.zeros((0, 512), dtype=np.float32)
-            else:
+                per_photo_sharp[i] = np.zeros((0,), dtype=np.float32)
+            elif (not sharp_filter_enabled) or (sblob is not None and len(sblob) == nf * 4):
                 per_photo_embs[i] = np.frombuffer(blob, dtype=np.float32).reshape(nf, 512).copy()
+                if sblob is not None and len(sblob) == nf * 4:
+                    per_photo_sharp[i] = np.frombuffer(sblob, dtype=np.float32).reshape(nf).copy()
+                else:
+                    per_photo_sharp[i] = np.full((nf,), 100.0, dtype=np.float32)
+            else:
+                # Old cache entry missing sharpness scores while sharpness filter is enabled -> recompute once
+                uncached_indices.append(i)
         else:
             uncached_indices.append(i)
 
@@ -326,13 +381,19 @@ def run_insightface_clustering(paths_file, out_lua_file, cfg, progress_file=None
                     return None
                 pil_img = Image.open(item["imagePath"]).convert("RGB")
                 dets = detectors[worker_id].detect(pil_img, score_thresh=det_thresh, min_face_size=min_face_size)
-                aligned_faces = [align_face_112_pil(pil_img, d["kps"]) for d in dets]
-                return (p_idx, aligned_faces)
+                aligned_faces = []
+                sharp_scores = []
+                for d in dets:
+                    f112 = align_face_112_pil(pil_img, d["kps"])
+                    aligned_faces.append(f112)
+                    sharp_scores.append(compute_face_sharpness(f112))
+                return (p_idx, aligned_faces, sharp_scores)
 
             aligned_pool = []
             aligned_owner = []
             for i in uncached_indices:
                 per_photo_embs[i] = []
+                per_photo_sharp[i] = []
 
             total_dec = max(1, len(decoded_items))
             done_dec = 0
@@ -342,10 +403,11 @@ def run_insightface_clustering(paths_file, out_lua_file, cfg, progress_file=None
                 for res in ex.map(detect_one, work_args):
                     done_dec += 1
                     if res is not None:
-                        p_idx, faces_112 = res
-                        for f112 in faces_112:
+                        p_idx, faces_112, sh_list = res
+                        for f112, sh_val in zip(faces_112, sh_list):
                             aligned_pool.append(f112)
                             aligned_owner.append(p_idx)
+                            per_photo_sharp[p_idx].append(sh_val)
                     if done_dec == total_dec or (done_dec % report_every == 0):
                         frac = 0.23 + 0.37 * (done_dec / total_dec)
                         write_progress(
@@ -388,18 +450,22 @@ def run_insightface_clustering(paths_file, out_lua_file, cfg, progress_file=None
 
             sys.stderr.write(f"[InsightFace Fast] Embedded {len(aligned_pool)} faces in {time.time() - t_rec0:.2f}s\n")
 
-            # Save newly computed embeddings to SQLite cache
+            # Save newly computed embeddings + sharpness scores to SQLite cache
             rows_to_insert = []
             for i in uncached_indices:
                 lst = per_photo_embs[i]
+                sh_lst = per_photo_sharp[i]
                 if lst:
                     arr = np.stack(lst, axis=0).astype(np.float32)
+                    sh_arr = np.asarray(sh_lst, dtype=np.float32)
                 else:
                     arr = np.zeros((0, 512), dtype=np.float32)
+                    sh_arr = np.zeros((0,), dtype=np.float32)
                 per_photo_embs[i] = arr
-                rows_to_insert.append((cache_keys[i], int(arr.shape[0]), arr.tobytes()))
+                per_photo_sharp[i] = sh_arr
+                rows_to_insert.append((cache_keys[i], int(arr.shape[0]), arr.tobytes(), sh_arr.tobytes()))
             conn.executemany(
-                "INSERT OR REPLACE INTO face_embeddings (cache_key, num_faces, embs_blob) VALUES (?, ?, ?)",
+                "INSERT OR REPLACE INTO face_embeddings (cache_key, num_faces, embs_blob, sharpness_blob) VALUES (?, ?, ?, ?)",
                 rows_to_insert,
             )
             conn.commit()
@@ -413,15 +479,39 @@ def run_insightface_clustering(paths_file, out_lua_file, cfg, progress_file=None
 
     conn.close()
 
-    # 3. Flatten embeddings & run O(F^2) fast constrained clustering
+    # 3. Apply optional Face Sharpness Subject Filter, then run O(F^2) fast constrained clustering
     face_photo_idx = []
     face_embs = []
+    filtered_out_faces = 0
+    fallback_sharpest_photos = 0
     for i in range(n):
         arr = per_photo_embs[i]
-        if arr is not None and arr.shape[0] > 0:
-            for k in range(arr.shape[0]):
-                face_photo_idx.append(i)
-                face_embs.append(arr[k])
+        sh = per_photo_sharp[i]
+        if arr is None or arr.shape[0] == 0:
+            continue
+        k_total = arr.shape[0]
+        if sharp_filter_enabled and sh is not None and len(sh) == k_total:
+            qualified = [k for k in range(k_total) if float(sh[k]) >= sharp_thresh]
+            if qualified:
+                keep_idxs = qualified
+            else:
+                # None reached threshold -> keep the single sharpest subject as the main subject!
+                keep_idxs = [int(np.argmax(sh))]
+                fallback_sharpest_photos += 1
+            filtered_out_faces += (k_total - len(keep_idxs))
+        else:
+            keep_idxs = list(range(k_total))
+
+        for k in keep_idxs:
+            face_photo_idx.append(i)
+            face_embs.append(arr[k])
+
+    if sharp_filter_enabled:
+        sys.stderr.write(
+            f"[Sharpness Filter ON >= {sharp_thresh:.0f}] Kept {len(face_embs)} faces, "
+            f"filtered out {filtered_out_faces} blurry background faces, "
+            f"fallback-to-sharpest on {fallback_sharpest_photos} photos\n"
+        )
 
     t_cls0 = time.time()
     write_progress(progress_file, 0.90, f"步驟 4/4：正在聚類分組 {len(face_embs)} 張人臉 (A / B / C)...")
@@ -463,11 +553,12 @@ def run_insightface_clustering(paths_file, out_lua_file, cfg, progress_file=None
     )
 
     tta_tag = " + TTA" if use_tta else ""
+    sharp_tag = f" [清晰度主體篩選 ≥ {int(round(sharp_thresh))}]" if sharp_filter_enabled else ""
     cache_tag = f" (快取命中 {cached_hits}/{n})" if cached_hits > 0 else ""
     lines = [
         "return {",
         f"    peopleCount = {len(clusters)},",
-        f'    backend = "InsightFace ArcFace ({lua_escape(rec_name)}{tta_tag}){cache_tag}",',
+        f'    backend = "InsightFace ArcFace ({lua_escape(rec_name)}{tta_tag}){sharp_tag}{cache_tag}",',
         "    groups = {",
     ]
     for k in sorted_keys:

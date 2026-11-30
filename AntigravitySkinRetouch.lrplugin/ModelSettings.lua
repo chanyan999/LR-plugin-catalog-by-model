@@ -42,7 +42,25 @@ local function saveConfigPairs(pairsList)
     return LrTasks.execute(table.concat(parts, ' '))
 end
 
-LrTasks.startAsyncTask(function()
+local function notifyUnifiedPanel(ctrlCmd, statusTxt)
+    local pf = io.open('/tmp/agy_unified_panel.pid', 'r')
+    if not pf then return end
+    pf:close()
+    if statusTxt then
+        local sf = io.open('/tmp/agy_unified_panel_status.txt', 'w')
+        if sf then sf:write(statusTxt .. '\n'); sf:close() end
+    end
+    if ctrlCmd then
+        local cf = io.open('/tmp/agy_unified_panel_ctrl.txt', 'a')
+        if cf then cf:write(ctrlCmd .. '\n'); cf:close() end
+    end
+end
+
+LrFunctionContext.postAsyncTaskWithContext('skinModelSettingsTask', function(taskCtx)
+    taskCtx:addCleanupHandler(function()
+        notifyUnifiedPanel('idle', nil)
+    end)
+
     local cfg = loadConfigTable()
     if not cfg then
         LrDialogs.message('無法讀取設定檔', '找不到 ' .. UNIFIED_ROOT .. '/config.json 或 Python 環境。', 'critical')
@@ -340,10 +358,13 @@ LrTasks.startAsyncTask(function()
                 string.format('skin_retouch.ring_contrast_min=%.2f', ringMin),
             })
             if rc == 0 then
+                notifyUnifiedPanel('reload_cfg', '✅ 修膚模型與強度設定已儲存')
                 LrDialogs.message('設定已儲存', '已更新修膚模型與強度設定（無需重開 Lightroom，下次點選「AI 皮膚去瑕」即時生效）！', 'info')
             else
                 LrDialogs.message('儲存失敗', '無法寫入 config.json，錯誤碼：' .. tostring(rc), 'critical')
             end
+        else
+            notifyUnifiedPanel(nil, '已關閉修膚設定')
         end
     end)
 end)

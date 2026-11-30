@@ -4,8 +4,23 @@ local LrDialogs = import 'LrDialogs'
 local LrPathUtils = import 'LrPathUtils'
 local LrFileUtils = import 'LrFileUtils'
 local LrProgressScope = import 'LrProgressScope'
+local LrFunctionContext = import 'LrFunctionContext'
 
 local M = {}
+
+local function notifyUnifiedPanel(ctrlCmd, statusTxt)
+    local pf = io.open('/tmp/agy_unified_panel.pid', 'r')
+    if not pf then return end
+    pf:close()
+    if statusTxt then
+        local sf = io.open('/tmp/agy_unified_panel_status.txt', 'w')
+        if sf then sf:write(statusTxt .. '\n'); sf:close() end
+    end
+    if ctrlCmd then
+        local cf = io.open('/tmp/agy_unified_panel_ctrl.txt', 'a')
+        if cf then cf:write(ctrlCmd .. '\n'); cf:close() end
+    end
+end
 
 local function resolveUnifiedRoot()
     local rootHint = LrPathUtils.child(_PLUGIN.path, 'engine_root.lua')
@@ -91,6 +106,7 @@ local function runWithLiveProgress(cmd, progressFile, progress)
             end
             if capStr and capStr ~= '' then
                 progress:setCaption(capStr)
+                notifyUnifiedPanel(nil, '⏳ ' .. capStr)
             end
         end
 
@@ -121,11 +137,16 @@ local function getActiveSourceLabel(catalog)
 end
 
 function M.run(mode)
-    LrTasks.startAsyncTask(function()
+    LrFunctionContext.postAsyncTaskWithContext('AntigravityAutoTaggerTask', function(taskCtx)
+        taskCtx:addCleanupHandler(function()
+            notifyUnifiedPanel('idle', nil)
+        end)
+
         local catalog = LrApplication.activeCatalog()
         local photos = catalog:getMultipleSelectedOrAllPhotos()
 
         if not photos or #photos == 0 then
+            notifyUnifiedPanel(nil, '⚠️ 請先打開資料夾或選取照片')
             LrDialogs.message('找不到照片', '請先在圖庫中打開一個資料夾或選取照片。', 'warning')
             return
         end
@@ -174,6 +195,9 @@ function M.run(mode)
 
         local tmpProg = '/tmp/agy_lrc_progress.txt'
         local cliPath = LrPathUtils.child(_PLUGIN.path, 'analyze_cli')
+        if not LrFileUtils.exists(cliPath) then
+            cliPath = resolveUnifiedRoot() .. '/AntigravityAutoTagger.lrplugin/analyze_cli'
+        end
         local cmd = shellQuote(cliPath) .. ' ' .. shellQuote(tmpIn) .. ' ' .. shellQuote(tmpOut)
             .. ' --threshold ' .. string.format('%.2f', threshold)
             .. ' --progress ' .. shellQuote(tmpProg)
@@ -184,10 +208,12 @@ function M.run(mode)
         local exitCode, canceled = runWithLiveProgress(cmd, tmpProg, progress)
         if canceled then
             progress:done()
+            notifyUnifiedPanel(nil, '已取消選片分析')
             return
         end
         if exitCode ~= 0 then
             progress:done()
+            notifyUnifiedPanel(nil, '⚠️ 選片分析執行失敗 (code ' .. tostring(exitCode) .. ')')
             LrDialogs.message('分析執行失敗', 'analyze_cli 回傳錯誤碼：' .. tostring(exitCode), 'critical')
             return
         end
@@ -321,6 +347,7 @@ function M.run(mode)
             )
         end
 
+        notifyUnifiedPanel(nil, string.format('✅ 選片分析完成：%d 張 → %d 組相似照', #pathLines, #groups))
         LrDialogs.message('Antigravity AI 完成', msg, 'info')
     end)
 end

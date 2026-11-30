@@ -4,6 +4,21 @@ local LrDialogs = import 'LrDialogs'
 local LrPathUtils = import 'LrPathUtils'
 local LrFileUtils = import 'LrFileUtils'
 local LrProgressScope = import 'LrProgressScope'
+local LrFunctionContext = import 'LrFunctionContext'
+
+local function notifyUnifiedPanel(ctrlCmd, statusTxt)
+    local pf = io.open('/tmp/agy_unified_panel.pid', 'r')
+    if not pf then return end
+    pf:close()
+    if statusTxt then
+        local sf = io.open('/tmp/agy_unified_panel_status.txt', 'w')
+        if sf then sf:write(statusTxt .. '\n'); sf:close() end
+    end
+    if ctrlCmd then
+        local cf = io.open('/tmp/agy_unified_panel_ctrl.txt', 'a')
+        if cf then cf:write(ctrlCmd .. '\n'); cf:close() end
+    end
+end
 
 local function resolveUnifiedRoot()
     local rootHint = LrPathUtils.child(_PLUGIN.path, 'engine_root.lua')
@@ -69,6 +84,7 @@ local function runWithLiveProgress(cmd, progressFile, progress)
             end
             if capStr and capStr ~= '' then
                 progress:setCaption(capStr)
+                notifyUnifiedPanel(nil, '⏳ ' .. capStr)
             end
         end
 
@@ -84,11 +100,16 @@ local function runWithLiveProgress(cmd, progressFile, progress)
     end
 end
 
-LrTasks.startAsyncTask(function()
+LrFunctionContext.postAsyncTaskWithContext('AntigravityFaceGroupTask', function(taskCtx)
+    taskCtx:addCleanupHandler(function()
+        notifyUnifiedPanel('idle', nil)
+    end)
+
     local catalog = LrApplication.activeCatalog()
     local photos = catalog:getMultipleSelectedOrAllPhotos()
 
     if not photos or #photos == 0 then
+        notifyUnifiedPanel(nil, '⚠️ 請先打開資料夾或選取照片')
         LrDialogs.message('找不到照片', '請先在圖庫中打開一個資料夾或選取照片。', 'warning')
         return
     end
@@ -147,19 +168,24 @@ LrTasks.startAsyncTask(function()
         if checkPy then checkPy:close() end
         if checkEng then checkEng:close() end
         local cliPath = LrPathUtils.child(_PLUGIN.path, 'face_group_cli')
+        if not LrFileUtils.exists(cliPath) then
+            cliPath = unifiedRoot .. '/AntigravityFaceGrouper.lrplugin/face_group_cli'
+        end
         cmd = shellQuote(cliPath) .. ' ' .. shellQuote(tmpIn) .. ' ' .. shellQuote(tmpOut)
     end
 
     local exitCode, canceled = runWithLiveProgress(cmd, tmpProg, progress)
     if canceled then
         progress:setPortionComplete(1.0, 1.0)
-    progress:done()
+        progress:done()
+        notifyUnifiedPanel(nil, '已取消人物辨識分組')
         return
     end
 
     if exitCode ~= 0 then
         progress:setPortionComplete(1.0, 1.0)
-    progress:done()
+        progress:done()
+        notifyUnifiedPanel(nil, '⚠️ 人物分析執行失敗 (code ' .. tostring(exitCode) .. ')')
         LrDialogs.message('人物分析執行失敗', '引擎回傳錯誤碼：' .. tostring(exitCode), 'critical')
         return
     end
@@ -266,5 +292,6 @@ LrTasks.startAsyncTask(function()
         '分組摘要：\n%s',
         sourceName, #pathLines, backendUsed, peopleCount, rootSetName, table.concat(preview, '\n')
     )
+    notifyUnifiedPanel(nil, string.format('✅ 人物分組完成：%d 張 → %d 位人物 / %d 組', #pathLines, peopleCount, #groups))
     LrDialogs.message('Antigravity AI 人物分組完成', msg, 'info')
 end)

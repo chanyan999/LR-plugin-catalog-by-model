@@ -79,6 +79,8 @@ def cmd_read(out_lua):
         f'        det_score_threshold = {float(fg.get("det_score_threshold", 0.62)):.3f},',
         f'        similarity_threshold = {float(fg.get("similarity_threshold", 0.38)):.3f},',
         f'        use_tta = {b(fg.get("use_tta", True))},',
+        f'        sharpness_filter_enabled = {b(fg.get("sharpness_filter_enabled", False))},',
+        f'        face_sharpness_threshold = {float(fg.get("face_sharpness_threshold", 45.0)):.1f},',
         "    },",
         "}",
     ]

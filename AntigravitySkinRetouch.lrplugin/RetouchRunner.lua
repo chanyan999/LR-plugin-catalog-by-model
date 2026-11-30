@@ -169,8 +169,10 @@ end
 function M.run(opts)
     opts = type(opts) == 'table' and opts or {}
     if _G.AGY_SKIN_BUSY then
-        if type(opts.onStatus) == 'function' then
-            pcall(opts.onStatus, '⏳ 上一個修膚工作仍在進行中，請稍候...')
+        if type(opts.onDone) == 'function' then
+            opts.onDone('⏳ 上一個修膚工作仍在進行中，請稍候...')
+        elseif type(opts.onStatus) == 'function' then
+            opts.onStatus('⏳ 上一個修膚工作仍在進行中，請稍候...')
         end
         return
     end
@@ -266,6 +268,9 @@ function M.run(opts)
             if checkPy then checkPy:close() end
             if checkEng then checkEng:close() end
             local cliPath = LrPathUtils.child(_PLUGIN.path, 'skin_retouch_cli')
+            if not LrFileUtils.exists(cliPath) then
+                cliPath = unifiedRoot .. '/AntigravitySkinRetouch.lrplugin/skin_retouch_cli'
+            end
             cmd = shellQuote(cliPath) .. ' ' .. shellQuote(tmpIn) .. ' ' .. shellQuote(tmpOut)
                 .. ' --mode develop'
                 .. string.format(' --blemish-threshold %.2f --max-spots %d', cfg.blemish_threshold, cfg.max_spots)

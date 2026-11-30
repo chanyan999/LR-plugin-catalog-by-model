@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import CoreGraphics
 
 struct PanelStrings {
     let title: String
@@ -106,15 +107,50 @@ class RetouchPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return bid.contains("lightroom") || name.contains("lightroom")
     }
 
+    func isSiblingPanelApp(_ app: NSRunningApplication) -> Bool {
+        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier {
+            return true
+        }
+        let execName = (app.executableURL?.lastPathComponent ?? "").lowercased()
+        return execName == "retouch_panel_app" || execName == "face_panel_app"
+    }
+
+    func hasVisibleLightroomWindow() -> Bool {
+        guard !trackedLrApps.isEmpty else { return true }
+        if trackedLrApps.allSatisfy({ $0.isHidden }) {
+            return false
+        }
+        let lrPids = Set(trackedLrApps.map { $0.processIdentifier })
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return true
+        }
+        for info in list {
+            if let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+               lrPids.contains(pid),
+               let layer = info[kCGWindowLayer as String] as? Int,
+               layer == 0,
+               let bounds = info[kCGWindowBounds as String] as? [String: Any],
+               let w = bounds["Width"] as? Double,
+               let h = bounds["Height"] as? Double,
+               w >= 80 && h >= 80 {
+                return true
+            }
+        }
+        return false
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Track running Lightroom Classic instances so we exit INSTANTLY when Lightroom quits!
-        trackedLrApps = NSWorkspace.shared.runningApplications.filter { isLightroomApp($0) && !$0.isTerminated }
-        NSWorkspace.shared.notificationCenter.addObserver(
-            self,
-            selector: #selector(onWorkspaceAppTerminated(_:)),
-            name: NSWorkspace.didTerminateApplicationNotification,
-            object: nil
-        )
+        // Track running Lightroom Classic instances so we stay ONLY above LR and follow hide/minimize/quit!
+        let allLr = NSWorkspace.shared.runningApplications.filter { isLightroomApp($0) && !$0.isTerminated }
+        let regLr = allLr.filter { $0.activationPolicy == .regular }
+        trackedLrApps = regLr.isEmpty ? allLr : regLr
+
+        let wsNC = NSWorkspace.shared.notificationCenter
+        wsNC.addObserver(self, selector: #selector(onWorkspaceAppTerminated(_:)), name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+        wsNC.addObserver(self, selector: #selector(onWorkspaceFocusChanged(_:)), name: NSWorkspace.didActivateApplicationNotification, object: nil)
+        wsNC.addObserver(self, selector: #selector(onWorkspaceFocusChanged(_:)), name: NSWorkspace.didDeactivateApplicationNotification, object: nil)
+        wsNC.addObserver(self, selector: #selector(onWorkspaceFocusChanged(_:)), name: NSWorkspace.didHideApplicationNotification, object: nil)
+        wsNC.addObserver(self, selector: #selector(onWorkspaceFocusChanged(_:)), name: NSWorkspace.didUnhideApplicationNotification, object: nil)
         let width: CGFloat = 296
         let height: CGFloat = 224
 
@@ -216,7 +252,7 @@ class RetouchPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.setFrameAutosaveName(frameAutosaveName)
 
         applyPinState(savedPin)
-        panel.orderFrontRegardless()
+        updateLightroomVisibility()
 
         pollTimer = Timer.scheduledTimer(timeInterval: 0.2, target: self, selector: #selector(onPollTick), userInfo: nil, repeats: true)
     }
@@ -228,13 +264,45 @@ class RetouchPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             panel.hidesOnDeactivate = false
             panel.level = .floating
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            panel.orderFrontRegardless()
         } else {
             panel.isFloatingPanel = false
             panel.hidesOnDeactivate = false
             panel.level = .normal
             panel.collectionBehavior = [.moveToActiveSpace]
         }
+        updateLightroomVisibility()
+    }
+
+    func updateLightroomVisibility() {
+        guard !trackedLrApps.isEmpty else {
+            if !panel.isVisible { panel.orderFrontRegardless() }
+            return
+        }
+        let front = NSWorkspace.shared.frontmostApplication
+        let lrOrSiblingFront = (front != nil) && (isLightroomApp(front!) || isSiblingPanelApp(front!))
+        let shouldShow = lrOrSiblingFront && hasVisibleLightroomWindow()
+
+        if shouldShow {
+            let pinned = (pinCheckbox.state == .on)
+            panel.isFloatingPanel = pinned
+            panel.level = pinned ? .floating : .normal
+            panel.collectionBehavior = pinned ? [.canJoinAllSpaces, .fullScreenAuxiliary] : [.moveToActiveSpace]
+            if !panel.isVisible {
+                if pinned {
+                    panel.orderFrontRegardless()
+                } else {
+                    panel.orderFront(nil)
+                }
+            }
+        } else {
+            if panel.isVisible {
+                panel.orderOut(nil)
+            }
+        }
+    }
+
+    @objc func onWorkspaceFocusChanged(_ note: Notification) {
+        updateLightroomVisibility()
     }
 
     @objc func onTogglePin(_ sender: NSButton) {
@@ -259,11 +327,12 @@ class RetouchPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func onPollTick() {
-        // 0. Exit immediately if Lightroom Classic has terminated
+        // 0. Exit immediately if Lightroom Classic has terminated, and sync visibility (handles Cmd+M minimize!)
         if !trackedLrApps.isEmpty && trackedLrApps.allSatisfy({ $0.isTerminated }) {
             cleanupAndExit()
             return
         }
+        updateLightroomVisibility()
 
         // 1. Check live status update from Lightroom Lua
         if let txt = try? String(contentsOfFile: statusFile, encoding: .utf8) {

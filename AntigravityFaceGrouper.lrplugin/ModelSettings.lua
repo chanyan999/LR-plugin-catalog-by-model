@@ -42,7 +42,25 @@ local function saveConfigPairs(pairsList)
     return LrTasks.execute(table.concat(parts, ' '))
 end
 
-LrTasks.startAsyncTask(function()
+local function notifyUnifiedPanel(ctrlCmd, statusTxt)
+    local pf = io.open('/tmp/agy_unified_panel.pid', 'r')
+    if not pf then return end
+    pf:close()
+    if statusTxt then
+        local sf = io.open('/tmp/agy_unified_panel_status.txt', 'w')
+        if sf then sf:write(statusTxt .. '\n'); sf:close() end
+    end
+    if ctrlCmd then
+        local cf = io.open('/tmp/agy_unified_panel_ctrl.txt', 'a')
+        if cf then cf:write(ctrlCmd .. '\n'); cf:close() end
+    end
+end
+
+LrFunctionContext.postAsyncTaskWithContext('faceModelSettingsTask', function(taskCtx)
+    taskCtx:addCleanupHandler(function()
+        notifyUnifiedPanel('idle', nil)
+    end)
+
     local cfg = loadConfigTable()
     if not cfg then
         LrDialogs.message('無法讀取設定檔', '找不到 ' .. UNIFIED_ROOT .. '/config.json 或 Python 環境。', 'critical')
@@ -76,6 +94,8 @@ LrTasks.startAsyncTask(function()
         props.useTTA = (fg.use_tta == true)
         props.simThresh = tonumber(fg.similarity_threshold) or 0.38
         props.detThresh = tonumber(fg.det_score_threshold) or 0.62
+        props.sharpFilterEnabled = (fg.sharpness_filter_enabled == true)
+        props.sharpThresh = tonumber(fg.face_sharpness_threshold) or 45
 
         local bind = LrView.bind
         local isNotApple = LrBinding.keyIsNot('preset', 'apple_vision', props)
@@ -206,6 +226,56 @@ LrTasks.startAsyncTask(function()
                     },
                 },
             },
+
+            f:group_box {
+                title = '面容清晰度主體篩選模式（過濾散景／模糊路人）',
+                fill_horizontal = 1,
+                spacing = f:control_spacing(),
+
+                f:row {
+                    spacing = f:label_spacing(),
+                    f:static_text { title = '', width = 120 },
+                    f:checkbox {
+                        title = '啟用面容清晰度主體篩選（勾選後僅計入達標清晰人臉）',
+                        value = bind 'sharpFilterEnabled',
+                        enabled = isNotApple,
+                    },
+                },
+
+                f:row {
+                    spacing = f:label_spacing(),
+                    f:static_text { title = '面容清晰度門檻：', width = 120, alignment = 'right' },
+                    f:slider {
+                        value = bind 'sharpThresh',
+                        min = 0,
+                        max = 100,
+                        integral = true,
+                        width = 260,
+                        enabled = bind {
+                            keys = { 'preset', 'sharpFilterEnabled' },
+                            operation = function(_, values)
+                                return values.preset ~= 'apple_vision' and values.sharpFilterEnabled == true
+                            end,
+                        },
+                    },
+                    f:static_text {
+                        title = bind {
+                            key = 'sharpThresh',
+                            transform = function(v) return string.format('%d', math.floor((tonumber(v) or 45) + 0.5)) end,
+                        },
+                        width = 45,
+                    },
+                },
+
+                f:row {
+                    spacing = f:label_spacing(),
+                    f:static_text { title = '', width = 120 },
+                    f:static_text {
+                        title = '（達標對象有多位時照舊分入多人組合 Group A,B；若全張均未達標，自動取最清晰 1 位為主體；建議 35–60）',
+                        font = '<system/small>',
+                    },
+                },
+            },
         }
 
         local res = LrDialogs.presentModalDialog({
@@ -236,12 +306,18 @@ LrTasks.startAsyncTask(function()
                 'face_grouper.use_tta=' .. (props.useTTA and 'true' or 'false'),
                 string.format('face_grouper.similarity_threshold=%.3f', tonumber(props.simThresh) or 0.38),
                 string.format('face_grouper.det_score_threshold=%.3f', tonumber(props.detThresh) or 0.62),
+                'face_grouper.sharpness_filter_enabled=' .. (props.sharpFilterEnabled and 'true' or 'false'),
+                string.format('face_grouper.face_sharpness_threshold=%d', math.floor((tonumber(props.sharpThresh) or 45) + 0.5)),
             })
             if rc == 0 then
-                LrDialogs.message('設定已儲存', '已更新人物辨識模型設定（無需重開 Lightroom，下次分組即時生效）！', 'info')
+                -- Sync live unified floating panel checkbox/slider if currently open
+                notifyUnifiedPanel('reload_cfg', '✅ 人物辨識模型與清晰度設定已儲存')
+                LrDialogs.message('設定已儲存', '已更新人物辨識模型與清晰度篩選設定（無需重開 Lightroom，下次分組即時生效）！', 'info')
             else
                 LrDialogs.message('儲存失敗', '無法寫入 config.json，錯誤碼：' .. tostring(rc), 'critical')
             end
+        else
+            notifyUnifiedPanel(nil, '已關閉人物模型設定')
         end
     end)
 end)

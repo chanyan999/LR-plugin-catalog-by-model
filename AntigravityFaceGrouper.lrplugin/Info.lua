@@ -12,7 +12,7 @@ return {
             file = 'GroupFaces.lua',
         },
         {
-            title = '🪟 開啟人物分組浮動面板...',
+            title = '🪟 開啟 Antigravity AI 浮動工具列 (人物分組分頁)...',
             file = 'FacePanel.lua',
         },
         {
@@ -26,7 +26,7 @@ return {
             file = 'GroupFaces.lua',
         },
         {
-            title = '🪟 開啟人物分組浮動面板...',
+            title = '🪟 開啟 Antigravity AI 浮動工具列 (人物分組分頁)...',
             file = 'FacePanel.lua',
         },
         {

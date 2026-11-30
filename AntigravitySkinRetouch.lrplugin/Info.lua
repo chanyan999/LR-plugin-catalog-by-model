@@ -1,5 +1,5 @@
 return {
-    LrSdkVersion = 6.0,
+    LrSdkVersion = 14.3,
     LrSdkMinimumVersion = 4.0,
     LrToolkitIdentifier = 'com.antigravity.skinretouch',
     LrPluginName = 'Antigravity AI 皮膚瑕疵修復',
@@ -16,7 +16,7 @@ return {
             file = 'RetouchClear.lua',
         },
         {
-            title = '🪟 開啟編輯區浮動修膚面板...',
+            title = '🪟 開啟 Antigravity AI 浮動工具列 (修膚分頁)...',
             file = 'RetouchPanel.lua',
         },
         {
@@ -34,7 +34,7 @@ return {
             file = 'RetouchClear.lua',
         },
         {
-            title = '🪟 開啟編輯區浮動修膚面板...',
+            title = '🪟 開啟 Antigravity AI 浮動工具列 (修膚分頁)...',
             file = 'RetouchPanel.lua',
         },
         {
@@ -42,5 +42,5 @@ return {
             file = 'ModelSettings.lua',
         },
     },
-    VERSION = { major = 1, minor = 6, revision = 0, build = 1 },
+    VERSION = { major = 1, minor = 7, revision = 0, build = 1 },
 }
