@@ -22,9 +22,11 @@ local function shellQuote(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
+local PY_ENV_PREFIX = 'env -u PATH_LOCALE LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 PYTHONUTF8=1 '
+
 local function loadThreshold()
     local tmpLua = '/tmp/agy_cfg_read_tagger.lua'
-    local cmd = shellQuote(PY_BIN) .. ' ' .. shellQuote(CFG_CLI) .. ' read ' .. shellQuote(tmpLua)
+    local cmd = PY_ENV_PREFIX .. shellQuote(PY_BIN) .. ' ' .. shellQuote(CFG_CLI) .. ' read ' .. shellQuote(tmpLua)
     local rc = LrTasks.execute(cmd)
     if rc == 0 then
         local ok, tbl = pcall(dofile, tmpLua)
@@ -36,7 +38,7 @@ local function loadThreshold()
 end
 
 local function saveThreshold(val)
-    local cmd = shellQuote(PY_BIN) .. ' ' .. shellQuote(CFG_CLI) .. ' set '
+    local cmd = PY_ENV_PREFIX .. shellQuote(PY_BIN) .. ' ' .. shellQuote(CFG_CLI) .. ' set '
         .. shellQuote(string.format('auto_tagger.similarity_threshold=%.2f', val))
     return LrTasks.execute(cmd)
 end

@@ -18,13 +18,13 @@
     "brush_fine_ratio": 0.004,
     "brush_ultra_ratio": 0.0022,
     "correction_amount": 1.0,
-    "local_texture": -0.65,
-    "local_clarity": -0.28,
-    "local_noise": 0.45,
-    "local_sharpness": -0.2,
-    "blemish_threshold": 6.2,
-    "ring_contrast_min": 3.22,
-    "max_spots": 60
+    "local_texture": -0.38,
+    "local_clarity": -0.15,
+    "local_noise": 0.22,
+    "local_sharpness": 0.0,
+    "blemish_threshold": 8.5,
+    "ring_contrast_min": 4.42,
+    "max_spots": 35
   },
   "face_grouper": {
     "backend": "insightface",

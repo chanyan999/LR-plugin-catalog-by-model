@@ -139,7 +139,8 @@ LrTasks.startAsyncTask(function()
     if checkPy and checkEng then
         checkPy:close()
         checkEng:close()
-        cmd = shellQuote(pyBin) .. ' ' .. shellQuote(pyEngine) .. ' '
+        cmd = 'env -u PATH_LOCALE LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 PYTHONUTF8=1 '
+            .. shellQuote(pyBin) .. ' ' .. shellQuote(pyEngine) .. ' '
             .. shellQuote(tmpIn) .. ' ' .. shellQuote(tmpOut)
             .. ' --progress ' .. shellQuote(tmpProg)
     else

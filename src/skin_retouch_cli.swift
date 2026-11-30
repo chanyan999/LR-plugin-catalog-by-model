@@ -806,34 +806,38 @@ func analyzeAndRetouch(
         var bestSX: Float = -1
         var bestSY: Float = -1
         var bestCost: Float = Float.greatestFiniteMagnitude
-        let rInt = max(2, Int(ceil(sp.rPx)))
+        let rChk = max(3, Int(ceil(sp.rPx * 1.55)))
 
-        let dists: [Float] = [sp.rPx * 2.5, sp.rPx * 3.5, sp.rPx * 4.6]
+        let dists: [Float] = [sp.rPx * 2.3, sp.rPx * 3.1, sp.rPx * 4.0, sp.rPx * 5.0]
         for dist in dists {
-            for aIdx in 0..<12 {
-                let ang = Float(aIdx) * (Float.pi * 2.0 / 12.0)
+            for aIdx in 0..<24 {
+                let ang = Float(aIdx) * (Float.pi * 2.0 / 24.0)
                 let sx = Int(sp.cx + cos(ang) * dist)
                 let sy = Int(sp.cy + sin(ang) * dist)
-                guard sx >= rInt + 2, sx < w - rInt - 2,
-                      sy >= rInt + 2, sy < h - rInt - 2 else { continue }
+                guard sx >= rChk + 2, sx < w - rChk - 2,
+                      sy >= rChk + 2, sy < h - rChk - 2 else { continue }
                 let sIdx = sy * w + sx
-                if erodedSkin[sIdx] < 0.86 || dilatedExcl[sIdx] > 0.02 || personMask[sIdx] < 0.85 { continue }
-                if blemishScore[sIdx] > 0 || smoothGrad[sIdx] > 3.5 || localStdL[sIdx] > 10.0 { continue }
+                if erodedSkin[sIdx] < 0.90 || dilatedExcl[sIdx] > 0.01 || personMask[sIdx] < 0.90 { continue }
+                if blemishScore[sIdx] > 0 || smoothGrad[sIdx] > 2.8 || localStdL[sIdx] > 9.5 { continue }
 
-                // Verify perimeter of donor patch is also clean smooth interior skin
+                // Strictly verify full donor circle + feather halo is 100% pure smooth interior skin
                 var patchClean = true
-                for (ox, oy) in [(-rInt, 0), (rInt, 0), (0, -rInt), (0, rInt)] {
-                    let pIdx = (sy + oy) * w + (sx + ox)
-                    if erodedSkin[pIdx] < 0.82 || dilatedExcl[pIdx] > 0.02 || personMask[pIdx] < 0.80 || blemishScore[pIdx] > 0 || localStdL[pIdx] > 11.0 {
-                        patchClean = false
-                        break
+                let step = max(1, rChk / 2)
+                outerLoop: for oy in stride(from: -rChk, through: rChk, by: step) {
+                    for ox in stride(from: -rChk, through: rChk, by: step) {
+                        if ox * ox + oy * oy > rChk * rChk { continue }
+                        let pIdx = (sy + oy) * w + (sx + ox)
+                        if erodedSkin[pIdx] < 0.88 || dilatedExcl[pIdx] > 0.01 || personMask[pIdx] < 0.88 || blemishScore[pIdx] > 0 || localStdL[pIdx] > 10.5 || smoothGrad[pIdx] > 3.2 {
+                            patchClean = false
+                            break outerLoop
+                        }
                     }
                 }
                 if !patchClean { continue }
 
                 let lumaDiff = abs(smoothLuma[sIdx] - targetLuma)
-                if lumaDiff > 16.0 { continue }
-                let cost = lumaDiff + localStdL[sIdx] * 1.2 + smoothGrad[sIdx] * 1.5
+                if lumaDiff > 14.0 { continue }
+                let cost = lumaDiff + localStdL[sIdx] * 1.2 + smoothGrad[sIdx] * 1.8
                 if cost < bestCost {
                     bestCost = cost
                     bestSX = Float(sx)

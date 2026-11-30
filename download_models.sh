@@ -1,5 +1,10 @@
 #!/bin/zsh
 set -euo pipefail
+unset PATH_LOCALE
+export LANG="en_US.UTF-8"
+export LC_ALL="en_US.UTF-8"
+export LC_CTYPE="en_US.UTF-8"
+export PYTHONUTF8=1
 
 # ==============================================================================
 # Antigravity Lightroom Classic AI Plugins — Open-Source Model Downloader

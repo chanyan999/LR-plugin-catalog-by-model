@@ -30,7 +30,7 @@ local function loadConfiguredThreshold()
         checkPy:close()
         checkCli:close()
         local tmpLua = '/tmp/agy_cfg_read_runner.lua'
-        local rc = LrTasks.execute(shellQuote(pyBin) .. ' ' .. shellQuote(cfgCli) .. ' read ' .. shellQuote(tmpLua))
+        local rc = LrTasks.execute('env -u PATH_LOCALE LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 PYTHONUTF8=1 ' .. shellQuote(pyBin) .. ' ' .. shellQuote(cfgCli) .. ' read ' .. shellQuote(tmpLua))
         if rc == 0 then
             local ok, tbl = pcall(dofile, tmpLua)
             if ok and type(tbl) == 'table' and type(tbl.auto_tagger) == 'table' then

@@ -22,9 +22,11 @@ local function shellQuote(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
+local PY_ENV_PREFIX = 'env -u PATH_LOCALE LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 PYTHONUTF8=1 '
+
 local function loadConfigTable()
     local tmpLua = '/tmp/agy_cfg_read_face.lua'
-    local cmd = shellQuote(PY_BIN) .. ' ' .. shellQuote(CFG_CLI) .. ' read ' .. shellQuote(tmpLua)
+    local cmd = PY_ENV_PREFIX .. shellQuote(PY_BIN) .. ' ' .. shellQuote(CFG_CLI) .. ' read ' .. shellQuote(tmpLua)
     local rc = LrTasks.execute(cmd)
     if rc ~= 0 then return nil end
     local ok, tbl = pcall(dofile, tmpLua)
@@ -33,7 +35,7 @@ local function loadConfigTable()
 end
 
 local function saveConfigPairs(pairsList)
-    local parts = { shellQuote(PY_BIN), shellQuote(CFG_CLI), 'set' }
+    local parts = { PY_ENV_PREFIX .. shellQuote(PY_BIN), shellQuote(CFG_CLI), 'set' }
     for _, kv in ipairs(pairsList) do
         table.insert(parts, shellQuote(kv))
     end

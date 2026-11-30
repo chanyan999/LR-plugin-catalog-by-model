@@ -17,6 +17,8 @@ local function resolveUnifiedRoot()
     return LrPathUtils.parent(_PLUGIN.path)
 end
 
+local PY_ENV_PREFIX = 'env -u PATH_LOCALE LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 PYTHONUTF8=1 '
+
 local function shellQuote(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
@@ -46,7 +48,7 @@ local function loadSkinConfig()
         checkPy:close()
         checkCli:close()
         local tmpLua = '/tmp/agy_skin_cfg_run.lua'
-        local rc = LrTasks.execute(shellQuote(pyBin) .. ' ' .. shellQuote(cfgCli) .. ' read ' .. shellQuote(tmpLua))
+        local rc = LrTasks.execute(PY_ENV_PREFIX .. shellQuote(pyBin) .. ' ' .. shellQuote(cfgCli) .. ' read ' .. shellQuote(tmpLua))
         if rc == 0 then
             local ok, tbl = pcall(dofile, tmpLua)
             if ok and type(tbl) == 'table' and type(tbl.skin_retouch) == 'table' then
@@ -257,7 +259,7 @@ function M.run(opts)
         if checkPy and checkEng then
             checkPy:close()
             checkEng:close()
-            cmd = shellQuote(pyBin) .. ' ' .. shellQuote(pyEngine) .. ' '
+            cmd = PY_ENV_PREFIX .. shellQuote(pyBin) .. ' ' .. shellQuote(pyEngine) .. ' '
                 .. shellQuote(tmpIn) .. ' ' .. shellQuote(tmpOut)
                 .. ' --progress ' .. shellQuote(tmpProg)
         else

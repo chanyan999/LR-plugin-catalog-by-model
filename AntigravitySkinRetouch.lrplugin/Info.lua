@@ -4,6 +4,8 @@ return {
     LrToolkitIdentifier = 'com.antigravity.skinretouch',
     LrPluginName = 'Antigravity AI 皮膚瑕疵修復',
     LrPluginInfoProvider = 'PluginInfoProvider.lua',
+    LrShutdownPlugin = 'Shutdown.lua',
+    LrShutdownApp = 'Shutdown.lua',
     LrExportMenuItems = {
         {
             title = 'AI 皮膚去瑕 (無損套用至原 RAW)',

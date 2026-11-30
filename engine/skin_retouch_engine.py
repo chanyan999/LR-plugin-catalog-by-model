@@ -144,21 +144,21 @@ def _trace_ordered_contours(border_mask):
     return chains
 
 
-def pack_adaptive_dabs(skin_mask, exif_orient, r_large_ratio=0.011, r_fine_ratio=0.0040, r_ultra_ratio=None):
+def pack_adaptive_dabs(skin_mask, exif_orient, r_large_ratio=0.011, r_fine_ratio=0.0040, r_ultra_ratio=None, face_mask=None):
     """
-    Pack a pixel-exact boolean skin mask into a SILKY-SMOOTH, 100%-uniform Lightroom Mask/Paint:
-      1. Smooths binary mask curves via Gaussian anti-aliasing.
-      2. Tracks exact continuous radial-feathered alpha accumulation (Flow=1.0, h=0.25).
-      3. Traces continuous smoothed contour ribbons (step = 0.34*r -> <1.5% sagitta, zero scallops!).
-      4. Fills interior with staggered hexagonal soft-brush tiers until alpha >= 0.98 everywhere
-         (zero checkerboard grid, zero overlapping rings, fast dab count for Lightroom Classic!).
+    Pack a pixel-exact boolean skin mask into a SILKY-SMOOTH, contour-safe single Lightroom Mask/Paint:
+      1. Smooths binary mask curves and filters tiny detached specks.
+      2. Keeps ALL interior tiers strictly inside the skin silhouette (dist >= 1.04*r -> zero contour bleed!).
+      3. Progressively subdivides the near-contour zone down to micro-brushes (r_c1=0.0024 -> r_c2=0.0014/0.0011)
+         strictly tucked inside dist >= 1.00*r so the sharp silhouette of jawline, eyelids, lips, hair & clothes
+         is NEVER softened or distorted — while merging all tiers into ONE single Mask/Paint area!
     """
     h, w = skin_mask.shape
     max_dim = float(max(w, h))
 
     # 1. Smooth binary mask silhouette so pixel stairs become organic smooth curves,
     #    and drop tiny detached specks (e.g. 2-4px gaps between hair strands / eyelashes)
-    smooth_sigma = max(2.0, max_dim * 0.0015)
+    smooth_sigma = max(1.8, max_dim * 0.0012)
     smooth_mask = gaussian_filter(skin_mask.astype(np.float32), sigma=smooth_sigma) >= 0.50
     labeled_s, num_s = cc_label(smooth_mask)
     if num_s > 1:
@@ -169,6 +169,8 @@ def pack_adaptive_dabs(skin_mask, exif_orient, r_large_ratio=0.011, r_fine_ratio
         smooth_mask = keep_s[labeled_s]
     dist = distance_transform_edt(smooth_mask)
 
+    face_zone = binary_dilation(face_mask, iterations=max(6, int(max_dim * 0.004))) if face_mask is not None else None
+
     r_xl_ratio = max(0.030, r_large_ratio * 2.6)
     r_xl_px = max(28.0, r_xl_ratio * max_dim)
     r_large_eff = max(0.014, r_large_ratio * 1.25)
@@ -176,11 +178,15 @@ def pack_adaptive_dabs(skin_mask, exif_orient, r_large_ratio=0.011, r_fine_ratio
     r_med_ratio = (r_large_eff + r_fine_ratio) * 0.46
     r_med_px = max(8.0, r_med_ratio * max_dim)
     r_fine_px = max(5.0, r_fine_ratio * max_dim)
+
+    # Contour micro-subdivision tiers (strictly tucked inside contour so edges are NEVER affected!)
+    r_c1_ratio = 0.0024
+    r_c1_px = max(4.2, r_c1_ratio * max_dim)
     if r_ultra_ratio is not None and r_ultra_ratio > 0:
-        r_contour_ratio = max(0.0028, float(r_ultra_ratio))
+        r_c2_ratio = min(0.0012, float(r_ultra_ratio) * 0.55)
     else:
-        r_contour_ratio = r_fine_ratio
-    r_contour_px = max(5.0, r_contour_ratio * max_dim)
+        r_c2_ratio = 0.0015
+    r_c2_px = max(2.6, r_c2_ratio * max_dim)
 
     alpha_map = np.zeros((h, w), dtype=np.float32)
     kernel_cache = {}
@@ -206,32 +212,48 @@ def pack_adaptive_dabs(skin_mask, exif_orient, r_large_ratio=0.011, r_fine_ratio
         # Exact Flow=1.0 alpha-over compositing
         alpha_map[y0:y1, x0:x1] = 1.0 - (1.0 - a_sl) * (1.0 - k_sl)
 
-    # Compute island-filtered valid core mask for contour + hex tiers so pinched-off
-    # 1-dot specks (e.g. tiny skin gaps above eyelashes) never spawn standalone dots!
-    valid_eroded = dist >= (r_contour_px * 0.86)
-    labeled_e, num_e = cc_label(valid_eroded)
-    if num_e > 1:
-        min_island_px = max(24, int(math.pi * r_contour_px * r_contour_px * 1.4))
-        counts_e = np.bincount(labeled_e.ravel())
-        keep_e = counts_e >= min_island_px
-        keep_e[0] = False
-        valid_eroded = keep_e[labeled_e]
+    def make_clean_eroded(min_d_px, min_area_mult=1.5):
+        er = dist >= min_d_px
+        lbl, n_c = cc_label(er)
+        if n_c > 1:
+            min_px = max(18, int(math.pi * min_d_px * min_d_px * min_area_mult))
+            cnt = np.bincount(lbl.ravel())
+            keep = cnt >= min_px
+            keep[0] = False
+            er = keep[lbl]
+        return er
 
-    def place_hex_tier(r_ratio, r_px, min_dist_mult, step_mult, alpha_thresh):
+    # Valid core masks: c2 micro-contour ONLY refines real skin regions already in valid_c1
+    # (prevents tiny hair-gap slivers from ever spawning floating specks!)
+    valid_c1 = make_clean_eroded(r_c1_px * 1.02, min_area_mult=1.8)
+    valid_c2_raw = dist >= (r_c2_px * 1.00)
+    lbl_c2, n_c2 = cc_label(valid_c2_raw)
+    if n_c2 > 0:
+        # Keep only c2 connected components that overlap with a real valid_c1 skin region
+        touched_ids = np.unique(lbl_c2[valid_c1])
+        keep_c2 = np.zeros(n_c2 + 1, dtype=bool)
+        keep_c2[touched_ids] = True
+        keep_c2[0] = False
+        valid_c2 = keep_c2[lbl_c2]
+    else:
+        valid_c2 = valid_c2_raw
+
+    def place_hex_tier(r_ratio, r_px, min_dist_mult, step_mult, alpha_thresh, valid_mask=None):
         """Place dabs on a staggered hexagonal lattice wherever accumulated alpha < alpha_thresh."""
-        step_x = max(2.2, r_px * step_mult)
-        step_y = max(2.2, step_x * 0.8660254)
+        step_x = max(2.0, r_px * step_mult)
+        step_y = max(2.0, step_x * 0.8660254)
         pts = []
         row_idx = 0
         y_f = step_y * 0.5
         min_d = r_px * min_dist_mult
+        vmask = valid_mask if valid_mask is not None else valid_c1
         while y_f < h - 1:
             y = int(round(y_f))
             x_off = (step_x * 0.5) if (row_idx % 2 == 1) else 0.0
             x_f = step_x * 0.5 + x_off
             while x_f < w - 1:
                 x = int(round(x_f))
-                if valid_eroded[y, x] and dist[y, x] >= min_d and (alpha_thresh is None or alpha_map[y, x] < alpha_thresh):
+                if vmask[y, x] and dist[y, x] >= min_d and (alpha_thresh is None or alpha_map[y, x] < alpha_thresh):
                     sx, sy = upright_to_sensor(x / float(w), y / float(h), exif_orient)
                     pts.append((sx, sy))
                     stamp_alpha(x, y, r_px)
@@ -240,16 +262,15 @@ def pack_adaptive_dabs(skin_mask, exif_orient, r_large_ratio=0.011, r_fine_ratio
             row_idx += 1
         return pts
 
-    def trace_contour_ribbon(r_ratio, r_px, erode_mult=0.86, arc_mult=0.44):
-        """Trace smoothed boundary curves at uniform arc-length spacing -> continuous airbrush edge!"""
-        eroded = valid_eroded if abs(erode_mult - 0.86) < 1e-4 else (dist >= (r_px * erode_mult))
-        if not np.any(eroded):
+    def trace_contour_ribbon(r_ratio, r_px, eroded_mask, min_safe_dist, arc_mult=0.44, alpha_cap=None, face_alpha_cap=None):
+        """Trace smoothed boundary curves strictly inside skin silhouette -> razor-clean contour, zero bleed!"""
+        if not np.any(eroded_mask):
             return []
-        border = eroded & (~binary_erosion(eroded, structure=np.ones((3, 3), dtype=bool)))
+        border = eroded_mask & (~binary_erosion(eroded_mask, structure=np.ones((3, 3), dtype=bool)))
         chains = _trace_ordered_contours(border)
         pts = []
-        step_arc = max(1.8, r_px * arc_mult)
-        min_chain_len = max(8, int(round(r_px * 1.5)))
+        step_arc = max(1.4, r_px * arc_mult)
+        min_chain_len = max(8, int(round(r_px * 1.6)))
         for ch in chains:
             n = len(ch)
             if n < min_chain_len:
@@ -259,8 +280,9 @@ def pack_adaptive_dabs(skin_mask, exif_orient, r_large_ratio=0.011, r_fine_ratio
             if n >= 6:
                 closed = (abs(xs_c[0] - xs_c[-1]) <= 2.0 and abs(ys_c[0] - ys_c[-1]) <= 2.0)
                 mode = "wrap" if closed else "nearest"
-                xs_s = gaussian_filter1d(xs_c, sigma=2.2, mode=mode)
-                ys_s = gaussian_filter1d(ys_c, sigma=2.2, mode=mode)
+                sig = min(2.2, max(1.2, r_px * 0.35))
+                xs_s = gaussian_filter1d(xs_c, sigma=sig, mode=mode)
+                ys_s = gaussian_filter1d(ys_c, sigma=sig, mode=mode)
                 if closed:
                     xs_s = np.append(xs_s, xs_s[0])
                     ys_s = np.append(ys_s, ys_s[0])
@@ -284,59 +306,85 @@ def pack_adaptive_dabs(skin_mask, exif_orient, r_large_ratio=0.011, r_fine_ratio
             for px_f, py_f in zip(sample_x, sample_y):
                 px_c = max(0.0, min(w - 1.0, float(px_f)))
                 py_c = max(0.0, min(h - 1.0, float(py_f)))
-                # Ensure smoothed point stayed safely inside skin mask
-                if dist[int(round(py_c)), int(round(px_c))] >= r_px * (erode_mult * 0.78):
-                    sx, sy = upright_to_sensor(px_c / float(w), py_c / float(h), exif_orient)
-                    pts.append((sx, sy))
-                    stamp_alpha(px_c, py_c, r_px)
+                ix, iy = int(round(px_c)), int(round(py_c))
+                # Strictly keep dab outer radius inside skin silhouette (never bleed over contour!)
+                if dist[iy, ix] < min_safe_dist:
+                    continue
+                if alpha_cap is not None:
+                    cap = face_alpha_cap if (face_alpha_cap is not None and face_zone is not None and face_zone[iy, ix]) else alpha_cap
+                    if alpha_map[iy, ix] >= cap:
+                        continue
+                sx, sy = upright_to_sensor(px_c / float(w), py_c / float(h), exif_orient)
+                pts.append((sx, sy))
+                stamp_alpha(px_c, py_c, r_px)
         return pts
 
-    # Step 1: Trace smooth outer/inner contour ribbon FIRST so every jawline/eye/lip/bang edge is continuous
-    contour_pts = trace_contour_ribbon(r_contour_ratio, r_contour_px, erode_mult=0.86, arc_mult=0.44)
+    # Step 1: Large -> Medium -> Fine interior hex fill (ALL >= 1.04*r from boundary -> 0% contour touch!)
+    xl_pts = place_hex_tier(r_xl_ratio, r_xl_px, min_dist_mult=1.06, step_mult=0.65, alpha_thresh=0.98)
+    large_pts = place_hex_tier(r_large_eff, r_large_px, min_dist_mult=1.05, step_mult=0.60, alpha_thresh=0.975)
+    med_pts = place_hex_tier(r_med_ratio, r_med_px, min_dist_mult=1.05, step_mult=0.56, alpha_thresh=0.97)
+    fine_pts = place_hex_tier(r_fine_ratio, r_fine_px, min_dist_mult=1.04, step_mult=0.54, alpha_thresh=0.96)
 
-    # Step 2: Extra-large soft interior hex fill (cuts interior dab count by ~5x with 99.98% solid fill!)
-    xl_pts = place_hex_tier(r_xl_ratio, r_xl_px, min_dist_mult=0.98, step_mult=0.65, alpha_thresh=0.98)
+    # Step 2: Primary fine contour ribbon (r_c1=0.0024) strictly tucked inside dist >= 1.02*r_c1
+    c1_pts = trace_contour_ribbon(
+        r_c1_ratio, r_c1_px, valid_c1,
+        min_safe_dist=r_c1_px * 1.00,
+        arc_mult=0.44,
+        alpha_cap=None,
+    )
+    # Fill only genuine interior seam gaps between fine tier and c1 contour ribbon
+    c1_pts.extend(place_hex_tier(r_c1_ratio, r_c1_px, min_dist_mult=1.06, step_mult=0.56, alpha_thresh=0.93, valid_mask=valid_c1))
 
-    # Step 3: Large soft interior hex fill (fills cheeks, neck, arms seamlessly)
-    large_pts = place_hex_tier(r_large_eff, r_large_px, min_dist_mult=0.95, step_mult=0.60, alpha_thresh=0.975)
-
-    # Step 4: Medium soft bridge hex fill (fills narrower seams between large & contour)
-    med_pts = place_hex_tier(r_med_ratio, r_med_px, min_dist_mult=0.92, step_mult=0.56, alpha_thresh=0.97)
-
-    # Step 5: Fine soft bridge hex fill (ONLY strictly inside contour so feathered outer edge stays silky-smooth!)
-    fine_pts = place_hex_tier(r_fine_ratio, r_fine_px, min_dist_mult=0.93, step_mult=0.54, alpha_thresh=0.965)
-
-    # Step 6: Ultra-contour interior seam backup (strictly inside contour ribbon, fills only genuine pinholes)
-    if r_ultra_ratio is not None and r_ultra_ratio > 0:
-        backup_pts = place_hex_tier(r_contour_ratio, r_contour_px, min_dist_mult=0.96, step_mult=0.52, alpha_thresh=0.94)
-        contour_pts.extend(backup_pts)
+    # Step 3: Continuous micro-contour ribbon (r_c2=0.0015 / 0.0012) strictly tucked inside dist >= 1.00*r_c2
+    #         Continuous on face contours (zero lip/eye scallops!) + adaptive on tight body corners
+    if face_zone is not None:
+        valid_c2_face = valid_c2 & face_zone
+        c2_pts = trace_contour_ribbon(
+            r_c2_ratio, r_c2_px, valid_c2_face,
+            min_safe_dist=r_c2_px * 1.00,
+            arc_mult=0.38,
+            alpha_cap=None,
+        )
+        # Also refine tight non-face body corners (fingers, straps) where c1 left alpha < 0.72
+        valid_c2_body = valid_c2 & (~face_zone)
+        c2_pts.extend(trace_contour_ribbon(
+            r_c2_ratio, r_c2_px, valid_c2_body,
+            min_safe_dist=r_c2_px * 1.00,
+            arc_mult=0.42,
+            alpha_cap=0.72,
+        ))
     else:
-        backup_pts = place_hex_tier(r_fine_ratio, r_fine_px, min_dist_mult=0.96, step_mult=0.52, alpha_thresh=0.94)
-        contour_pts.extend(backup_pts)
+        c2_pts = trace_contour_ribbon(
+            r_c2_ratio, r_c2_px, valid_c2,
+            min_safe_dist=r_c2_px * 1.00,
+            arc_mult=0.40,
+            alpha_cap=None,
+        )
+    c2_pts.extend(place_hex_tier(r_c2_ratio, r_c2_px, min_dist_mult=1.05, step_mult=0.55, alpha_thresh=0.88, valid_mask=valid_c2))
 
-    # Group cleanly by radius (largest -> smallest) so Lightroom Dabs only switches 'r' 4-5 times total
+    # Merge all tiers cleanly by radius (largest -> smallest) for ONE single Lightroom Mask/Paint area!
     strokes = []
-    if xl_pts:
-        strokes.append({"r": r_xl_ratio, "points": xl_pts})
-    if large_pts:
-        strokes.append({"r": r_large_eff, "points": large_pts})
-    if med_pts:
-        strokes.append({"r": r_med_ratio, "points": med_pts})
-    if r_ultra_ratio is not None and r_ultra_ratio > 0:
-        if fine_pts:
-            strokes.append({"r": r_fine_ratio, "points": fine_pts})
-        if contour_pts:
-            strokes.append({"r": r_contour_ratio, "points": contour_pts})
-    else:
-        merged_fine = fine_pts + contour_pts
-        if merged_fine:
-            strokes.append({"r": r_fine_ratio, "points": merged_fine})
+    for r_val, pts in (
+        (r_xl_ratio, xl_pts),
+        (r_large_eff, large_pts),
+        (r_med_ratio, med_pts),
+        (r_fine_ratio, fine_pts),
+        (r_c1_ratio, c1_pts),
+        (r_c2_ratio, c2_pts),
+    ):
+        if pts:
+            strokes.append({"r": r_val, "points": pts})
 
     return strokes
 
 
-def detect_skin_blemishes(rgb_arr, skin_mask, face_mask, face_protect_mask, exif_orient, st_cfg):
-    """Detect localized skin blemishes strictly inside pixel-exact AI semantic skin mask."""
+def detect_skin_blemishes(rgb_arr, skin_mask, face_mask, face_protect_mask, body_non_skin, exif_orient, st_cfg):
+    """
+    Detect localized skin blemishes with:
+      1. STRICT skin-only donor sampling (100% inside pure skin + feather margin, same skin component,
+         never sampling from clothes, hair, eyes, lips, or background!).
+      2. Contour-adaptive spot radius clamping near edges so heal spots never distort contours.
+    """
     h, w, _ = rgb_arr.shape
     min_dim = float(min(w, h))
     max_dim = float(max(w, h))
@@ -347,10 +395,17 @@ def detect_skin_blemishes(rgb_arr, skin_mask, face_mask, face_protect_mask, exif
     luma = 0.299 * r + 0.587 * g + 0.114 * b
     redness = 0.5 * r - 0.418688 * g - 0.081312 * b + 128.0
 
-    # Strict interior distance from skin boundary & protected facial features
-    dist_skin = distance_transform_edt(skin_mask)
+    # Strict pure-skin mask excluding clothes/hair/accessories + dilated eyes/brows/lips/mouth
+    non_skin_buf = binary_dilation(body_non_skin, iterations=max(4, int(min_dim * 0.004))) if body_non_skin is not None else np.zeros((h, w), dtype=bool)
+    face_prot_buf = binary_dilation(face_protect_mask, iterations=max(6, int(min_dim * 0.0055)))
+    strict_skin = skin_mask & (~non_skin_buf) & (~face_prot_buf)
+
+    # Exact Euclidean distance from EVERY non-skin / contour pixel
+    dist_strict = distance_transform_edt(strict_skin)
+    skin_cc, _ = cc_label(strict_skin)
+
     safe_margin = max(6.0, min_dim * 0.0045)
-    interior_skin = (dist_skin >= safe_margin) & (~binary_dilation(face_protect_mask, iterations=max(4, int(min_dim * 0.004))))
+    interior_skin = dist_strict >= safe_margin
 
     # Local roughness (rejects textured edges / stray strands)
     tex_m = gaussian_filter(luma, sigma=2.5)
@@ -373,17 +428,16 @@ def detect_skin_blemishes(rgb_arr, skin_mask, face_mask, face_protect_mask, exif
     red_diff = np.maximum(0.0, redness - smooth_r)
     score_map = np.maximum(dark_diff * 0.95 + red_diff * 2.20, bright_diff * 0.85)
 
-    valid_cand = interior_skin & (smooth_grad < 3.2) & (local_std < 12.0) & (score_map > blemish_thresh)
+    valid_cand = interior_skin & (smooth_grad < 3.0) & (local_std < 12.0) & (score_map > blemish_thresh)
     labeled, num_comp = cc_label(valid_cand)
 
     min_area = 3
     max_area = max(85, int(min_dim * min_dim * 0.00014))
-    min_r_px = max(4.0, min_dim * 0.0030)
+    min_r_px = max(3.5, min_dim * 0.0026)
     max_r_px = max(10.0, min_dim * 0.0085)
 
     raw_spots = []
     if num_comp > 0:
-        # Fast bounding box slices for each connected component
         from scipy.ndimage import find_objects
         slices = find_objects(labeled)
         for comp_id, sl in enumerate(slices, start=1):
@@ -407,10 +461,18 @@ def detect_skin_blemishes(rgb_arr, skin_mask, face_mask, face_protect_mask, exif
             cx = float(xs.start + np.sum(xx_rel * sub_scores) / w_sum)
             peak = float(np.max(sub_scores))
 
-            raw_r = math.sqrt(area / math.pi)
-            r_px = max(min_r_px, min(max_r_px, raw_r * 1.9 + 2.5))
-
             cxi, cyi = int(round(cx)), int(round(cy))
+            d_edge = float(dist_strict[cyi, cxi])
+            if d_edge < min_r_px * 1.55:
+                continue
+
+            raw_r = math.sqrt(area / math.pi)
+            r_px = max(min_r_px, min(max_r_px, raw_r * 1.85 + 2.2))
+            # Clamp target radius near contours so heal circle + feather NEVER crosses silhouette!
+            r_px = min(r_px, d_edge * 0.62)
+            if r_px < max(3.0, min_dim * 0.0022):
+                continue
+
             center_l = float(luma[cyi, cxi])
             center_r = float(redness[cyi, cxi])
             if (float(smooth_l[cyi, cxi]) - center_l) > 50.0:
@@ -451,36 +513,57 @@ def detect_skin_blemishes(rgb_arr, skin_mask, face_mask, face_protect_mask, exif
         if len(kept) >= max_spots:
             break
 
-    # Find matching clean skin donor patch for each blemish + transform to RAW sensor space!
+    # Find matching 100%-pure-skin donor patch for each blemish + transform to RAW sensor space!
     final_spots = []
     for cx, cy, r_px, _ in kept:
         bx, by = int(round(cx)), int(round(cy))
         target_l = float(smooth_l[by, bx])
-        r_int = max(2, int(math.ceil(r_px)))
+        target_r = float(smooth_r[by, bx])
+        target_cc = int(skin_cc[by, bx])
+        target_is_face = bool(face_mask[by, bx])
+        if target_cc == 0:
+            continue
+
+        # Full donor circle + Lightroom Feather=0.55 blend halo must stay 100% strictly inside pure skin!
+        min_donor_edge_dist = r_px * 1.80 + 4.0
+        r_chk = max(3, int(math.ceil(r_px * 1.45)))
         best_sx, best_sy, best_cost = -1.0, -1.0, 1e9
 
-        for mult in (2.5, 3.5, 4.6):
+        for mult in (2.2, 2.8, 3.6, 4.6, 5.8):
             dist_d = r_px * mult
-            for a_idx in range(12):
-                ang = a_idx * (2.0 * math.pi / 12.0)
+            for a_idx in range(24):
+                ang = a_idx * (2.0 * math.pi / 24.0)
                 sx = int(round(cx + math.cos(ang) * dist_d))
                 sy = int(round(cy + math.sin(ang) * dist_d))
-                if sx < r_int + 2 or sx >= w - r_int - 2 or sy < r_int + 2 or sy >= h - r_int - 2:
+                if sx < r_chk + 2 or sx >= w - r_chk - 2 or sy < r_chk + 2 or sy >= h - r_chk - 2:
                     continue
-                if not interior_skin[sy, sx] or valid_cand[sy, sx] or local_std[sy, sx] > 10.0:
+                # Hard rule 1: Donor center + entire feathered radius strictly inside pure skin
+                if float(dist_strict[sy, sx]) < min_donor_edge_dist:
                     continue
-                # Check perimeter of donor patch
-                if not (
-                    interior_skin[sy, sx - r_int]
-                    and interior_skin[sy, sx + r_int]
-                    and interior_skin[sy - r_int, sx]
-                    and interior_skin[sy + r_int, sx]
-                ):
+                # Hard rule 2: Same connected skin region & same face/body domain (never cross gaps/clothes!)
+                if int(skin_cc[sy, sx]) != target_cc or bool(face_mask[sy, sx]) != target_is_face:
                     continue
+                if valid_cand[sy, sx] or float(local_std[sy, sx]) > 9.5 or float(smooth_grad[sy, sx]) > 2.5:
+                    continue
+
+                # Hard rule 3: Full patch verification (0 non-skin pixels, 0 blemish pixels, smooth skin only)
+                y0, y1 = sy - r_chk, sy + r_chk + 1
+                x0, x1 = sx - r_chk, sx + r_chk + 1
+                if not np.all(strict_skin[y0:y1, x0:x1]):
+                    continue
+                if np.any(valid_cand[y0:y1, x0:x1]):
+                    continue
+                if float(np.max(local_std[y0:y1, x0:x1])) > 11.0 or float(np.max(smooth_grad[y0:y1, x0:x1])) > 3.0:
+                    continue
+
                 l_diff = abs(float(smooth_l[sy, sx]) - target_l)
-                if l_diff > 16.0:
+                r_diff = abs(float(smooth_r[sy, sx]) - target_r)
+                if l_diff > 14.0 or r_diff > 6.5:
                     continue
-                cost = l_diff + float(local_std[sy, sx]) * 1.2 + float(smooth_grad[sy, sx]) * 1.5
+
+                # Prefer closest tone + smoothest texture + deeper inside skin (away from contour!)
+                depth_bonus = min(40.0, float(dist_strict[sy, sx])) * 0.08
+                cost = l_diff + r_diff * 1.4 + float(local_std[sy, sx]) * 1.2 + float(smooth_grad[sy, sx]) * 1.8 - depth_bonus
                 if cost < best_cost:
                     best_cost = cost
                     best_sx, best_sy = float(sx), float(sy)
@@ -583,6 +666,7 @@ def run_onnx_skin_retouch(paths_file, out_lua_file, strength, cfg, progress_file
             dets = face_detector.detect(pil_img, score_thresh=0.45, min_face_size=24)
             face_mask = np.zeros((h, w), dtype=bool)
             face_protect_mask = np.zeros((h, w), dtype=bool)
+            spot_protect_mask = np.zeros((h, w), dtype=bool)
 
             for d in dets:
                 x1, y1, x2, y2 = d["bbox"]
@@ -599,21 +683,52 @@ def run_onnx_skin_retouch(paths_file, out_lua_file, strength, cfg, progress_file
                 fcls = face_parser.parse(face_crop, cw, ch)
 
                 f_skin = np.isin(fcls, list(FACE_SKIN_CLASSES))
-                f_prot = np.isin(fcls, list(FACE_PROTECT_CLASSES))
-                # Fill any small holes inside eyes/pupils/mouth AND dilate eye/lip protection safely
-                f_eyes_mouth = np.isin(fcls, [3, 4, 5, 6, 7, 10, 11, 12])
-                f_eyes_mouth = binary_fill_holes(f_eyes_mouth)
-                eye_pad = max(3, int(round(min(cw, ch) * 0.015)))
-                f_eyes_mouth = binary_dilation(f_eyes_mouth, iterations=eye_pad)
-                f_prot = f_prot | f_eyes_mouth
-                f_region = f_skin | f_prot
+                # Non-mouth/non-eye facial protection (hair, hat, earrings, necklace, clothes)
+                f_other_prot = np.isin(fcls, [13, 14, 15, 16, 18])
+
+                # 1. Eyes (3:glasses, 4:l_eye, 5:r_eye): fill pupil holes + snug eyelash padding
+                f_eyes = binary_fill_holes(np.isin(fcls, [3, 4, 5]))
+                eye_pad = max(3, int(round(min(cw, ch) * 0.011)))
+                f_eyes_prot = binary_dilation(f_eyes, iterations=eye_pad)
+
+                # 2. Eyebrows (6:l_brow, 7:r_brow): minimal padding so forehead/upper-eyelid skin stays covered
+                f_brows = np.isin(fcls, [6, 7])
+                brow_pad = max(1, int(round(min(cw, ch) * 0.003)))
+                f_brows_prot = binary_dilation(f_brows, iterations=brow_pad)
+
+                # 3. Mouth & Lips (10:mouth/teeth/tongue, 11:u_lip, 12:l_lip):
+                #    Sample the full mouth+lips region, keep inner mouth (10) 100% protected + keep the
+                #    main core (~75-80%) of the lips protected, and reclaim the thin outer lip rim (plus
+                #    eliminate outward lip dilation!) so the soft feathered skin mask covers ALL upper-lip,
+                #    philtrum, mouth-corner, and chin skin seamlessly without a pale halo around the lips!
+                f_inner_mouth = binary_fill_holes(fcls == 10)
+                f_lips_full = binary_fill_holes(np.isin(fcls, [10, 11, 12]))
+                if np.any(f_lips_full):
+                    dist_lips = distance_transform_edt(f_lips_full)
+                    max_lip_r = float(np.max(dist_lips))
+                    # Trim only the outer ~22% rim (capped 2..5px) so main lip body + teeth/tongue stay protected
+                    lip_trim = max(2.0, min(5.5, max_lip_r * 0.24))
+                    f_mouth_core = f_inner_mouth | (dist_lips >= lip_trim)
+                else:
+                    f_mouth_core = f_inner_mouth
+
+                # Reclaim thin outer lip rim into face skin for smooth mask transition right up to lip edge
+                f_lip_rim = f_lips_full & (~f_mouth_core) & (~f_other_prot)
+                f_skin_mask = f_skin | f_lip_rim
+
+                f_prot_for_mask = f_other_prot | f_eyes_prot | f_brows_prot | f_mouth_core
+                f_region = f_skin_mask | f_prot_for_mask
 
                 sub_skin = skin_mask[cy1:cy2, cx1:cx2]
-                sub_skin[f_region] = f_skin[f_region] & (~f_prot[f_region])
+                sub_skin[f_region] = f_skin_mask[f_region] & (~f_prot_for_mask[f_region])
                 skin_mask[cy1:cy2, cx1:cx2] = sub_skin
 
-                face_mask[cy1:cy2, cx1:cx2] |= (f_skin & (~f_prot))
-                face_protect_mask[cy1:cy2, cx1:cx2] |= f_prot
+                face_mask[cy1:cy2, cx1:cx2] |= (f_skin & (~f_prot_for_mask))
+                face_protect_mask[cy1:cy2, cx1:cx2] |= f_prot_for_mask
+
+                # For Heal spots (RetouchAreas), ALWAYS protect 100% of full lips + buffer (never heal/sample on lips!)
+                f_lips_spot_prot = binary_dilation(f_lips_full, iterations=max(2, int(round(min(cw, ch) * 0.008))))
+                spot_protect_mask[cy1:cy2, cx1:cx2] |= (f_other_prot | f_eyes_prot | f_brows_prot | f_lips_spot_prot)
 
             skin_mask = binary_dilation(binary_erosion(skin_mask, iterations=2), iterations=2)
             skin_mask &= ~face_protect_mask
@@ -628,10 +743,10 @@ def run_onnx_skin_retouch(paths_file, out_lua_file, strength, cfg, progress_file
                 })
                 continue
 
-            # 3. Adaptive 2-tier or 3-tier brush packing + skin-only blemish detection
-            write_progress(progress_file, base_f + step_f * 0.72, f"({idx_i + 1}/{total_items}) {fname}：皮膚瑕疵偵測與單一 Mask 生成...")
-            skin_strokes = pack_adaptive_dabs(skin_mask, exif_orient, r_large_ratio, r_fine_ratio, r_ultra_ratio)
-            spots = detect_skin_blemishes(rgb_arr, skin_mask, face_mask, face_protect_mask, exif_orient, st_cfg)
+            # 3. Contour-subdivided single-mask packing + strict pure-skin blemish detection
+            write_progress(progress_file, base_f + step_f * 0.72, f"({idx_i + 1}/{total_items}) {fname}：皮膚瑕疵偵測與輪廓細分單一 Mask 生成...")
+            skin_strokes = pack_adaptive_dabs(skin_mask, exif_orient, r_large_ratio, r_fine_ratio, r_ultra_ratio, face_mask=face_mask)
+            spots = detect_skin_blemishes(rgb_arr, skin_mask, face_mask, spot_protect_mask, body_non_skin, exif_orient, st_cfg)
 
             sys.stderr.write(
                 f"[ONNX Semantic Skin] {os.path.basename(item['inputPath'])}: "

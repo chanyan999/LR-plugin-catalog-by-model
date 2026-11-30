@@ -93,10 +93,28 @@ class RetouchPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var statusLabel: NSTextField!
     var pollTimer: Timer?
     var lastStatus: String = ""
+    var trackedLrApps: [NSRunningApplication] = []
     let defaultsKeyPin = "AntigravitySkinRetouchAlwaysOnTop"
     let frameAutosaveName = "AntigravitySkinRetouchPanelFrameV1"
 
+    func isLightroomApp(_ app: NSRunningApplication) -> Bool {
+        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier {
+            return false
+        }
+        let bid = (app.bundleIdentifier ?? "").lowercased()
+        let name = (app.localizedName ?? "").lowercased()
+        return bid.contains("lightroom") || name.contains("lightroom")
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Track running Lightroom Classic instances so we exit INSTANTLY when Lightroom quits!
+        trackedLrApps = NSWorkspace.shared.runningApplications.filter { isLightroomApp($0) && !$0.isTerminated }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(onWorkspaceAppTerminated(_:)),
+            name: NSWorkspace.didTerminateApplicationNotification,
+            object: nil
+        )
         let width: CGFloat = 296
         let height: CGFloat = 224
 
@@ -233,7 +251,20 @@ class RetouchPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func onClearCurrent() { sendCommand("clear_current") }
     @objc func onOpenSettings() { sendCommand("open_settings") }
 
+    @objc func onWorkspaceAppTerminated(_ note: Notification) {
+        guard !trackedLrApps.isEmpty else { return }
+        if trackedLrApps.allSatisfy({ $0.isTerminated }) {
+            cleanupAndExit()
+        }
+    }
+
     @objc func onPollTick() {
+        // 0. Exit immediately if Lightroom Classic has terminated
+        if !trackedLrApps.isEmpty && trackedLrApps.allSatisfy({ $0.isTerminated }) {
+            cleanupAndExit()
+            return
+        }
+
         // 1. Check live status update from Lightroom Lua
         if let txt = try? String(contentsOfFile: statusFile, encoding: .utf8) {
             let trimmed = txt.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -256,10 +287,10 @@ class RetouchPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
 
-        // 3. Auto-exit cleanly if Lightroom Lua bridge heartbeat stops (> 25 seconds stale)
+        // 3. Auto-exit cleanly if Lightroom Lua bridge heartbeat stops (> 12 seconds stale)
         if let attrs = try? FileManager.default.attributesOfItem(atPath: hbFile),
            let mdate = attrs[.modificationDate] as? Date {
-            if Date().timeIntervalSince(mdate) > 25.0 {
+            if Date().timeIntervalSince(mdate) > 12.0 {
                 cleanupAndExit()
                 return
             }
@@ -272,6 +303,7 @@ class RetouchPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func cleanupAndExit() {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         pollTimer?.invalidate()
         try? FileManager.default.removeItem(atPath: pidFile)
         NSApplication.shared.terminate(nil)

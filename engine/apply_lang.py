@@ -252,6 +252,8 @@ def main():
     LrToolkitIdentifier = 'com.antigravity.skinretouch',
     LrPluginName = '{lua_str(t["skin_name"])}',
     LrPluginInfoProvider = 'PluginInfoProvider.lua',
+    LrShutdownPlugin = 'Shutdown.lua',
+    LrShutdownApp = 'Shutdown.lua',
     LrExportMenuItems = {{
         {{
             title = '{lua_str(t["skin_menu_run"])}',
