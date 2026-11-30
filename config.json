@@ -1,0 +1,44 @@
+{
+  "version": "3.1",
+  "python_path": ".venv/bin/python",
+  "device": "coreml",
+  "skin_retouch": {
+    "backend": "onnx_semantic",
+    "body_parsing_model": "models/segformer_b2_clothes.onnx",
+    "face_parsing_model": "models/face_parsing.onnx",
+    "face_detector_model": "models/det_10g.onnx",
+    "use_apple_person_mask": true,
+    "brush_precision": "standard",
+    "analysis_max_size": 2048,
+    "brush_large_ratio": 0.011,
+    "brush_fine_ratio": 0.004,
+    "brush_ultra_ratio": 0.0022,
+    "strengths": {
+      "light": {
+        "blemish_threshold": 11.5,
+        "ring_contrast_min": 6.5,
+        "max_spots": 20
+      },
+      "medium": {
+        "blemish_threshold": 8.5,
+        "ring_contrast_min": 4.5,
+        "max_spots": 35
+      },
+      "strong": {
+        "blemish_threshold": 6.2,
+        "ring_contrast_min": 3.2,
+        "max_spots": 60
+      }
+    }
+  },
+  "face_grouper": {
+    "backend": "insightface",
+    "detector_model": "models/det_10g.onnx",
+    "recognition_model": "models/w600k_r50.onnx",
+    "det_score_threshold": 0.417,
+    "similarity_threshold": 0.547,
+    "use_tta": false,
+    "min_face_size": 24,
+    "analysis_max_size": 640
+  }
+}

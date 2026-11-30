@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+import os
+import sys
+import json
+import glob
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CONFIG_PATH = os.path.join(ROOT_DIR, "config.json")
+MODELS_DIR = os.path.join(ROOT_DIR, "models")
+
+
+def lua_escape(s):
+    return str(s).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def load_cfg():
+    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_cfg(cfg):
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+
+
+def parse_typed(val_str):
+    low = val_str.lower()
+    if low == "true":
+        return True
+    if low == "false":
+        return False
+    try:
+        if "." in val_str:
+            return float(val_str)
+        return int(val_str)
+    except ValueError:
+        return val_str
+
+
+def cmd_read(out_lua):
+    cfg = load_cfg()
+    sr = cfg.get("skin_retouch", {})
+    fg = cfg.get("face_grouper", {})
+    onnx_files = sorted(os.path.basename(p) for p in glob.glob(os.path.join(MODELS_DIR, "*.onnx")))
+
+    def b(v):
+        return "true" if v else "false"
+
+    models_lua = ", ".join(f'"{lua_escape(m)}"' for m in onnx_files)
+    lines = [
+        "return {",
+        f'    device = "{lua_escape(cfg.get("device", "coreml"))}",',
+        f"    availableModels = {{ {models_lua} }},",
+        "    skin_retouch = {",
+        f'        backend = "{lua_escape(sr.get("backend", "onnx_semantic"))}",',
+        f'        body_parsing_model = "{lua_escape(sr.get("body_parsing_model", "models/segformer_b2_clothes.onnx"))}",',
+        f'        face_parsing_model = "{lua_escape(sr.get("face_parsing_model", "models/face_parsing.onnx"))}",',
+        f'        face_detector_model = "{lua_escape(sr.get("face_detector_model", "models/det_10g.onnx"))}",',
+        f'        brush_precision = "{lua_escape(sr.get("brush_precision", "standard"))}",',
+        f'        use_apple_person_mask = {b(sr.get("use_apple_person_mask", True))},',
+        "    },",
+        "    face_grouper = {",
+        f'        backend = "{lua_escape(fg.get("backend", "insightface"))}",',
+        f'        detector_model = "{lua_escape(fg.get("detector_model", "models/det_10g.onnx"))}",',
+        f'        recognition_model = "{lua_escape(fg.get("recognition_model", "models/w600k_r50.onnx"))}",',
+        f'        det_score_threshold = {float(fg.get("det_score_threshold", 0.62)):.3f},',
+        f'        similarity_threshold = {float(fg.get("similarity_threshold", 0.38)):.3f},',
+        f'        use_tta = {b(fg.get("use_tta", True))},',
+        "    },",
+        "}",
+    ]
+    with open(out_lua, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def cmd_set(pairs):
+    cfg = load_cfg()
+    for kv in pairs:
+        if "=" not in kv:
+            continue
+        k, v = kv.split("=", 1)
+        parts = k.split(".")
+        cur = cfg
+        for p in parts[:-1]:
+            if p not in cur or not isinstance(cur[p], dict):
+                cur[p] = {}
+            cur = cur[p]
+        cur[parts[-1]] = parse_typed(v)
+    save_cfg(cfg)
+
+
+def main():
+    if len(sys.argv) < 3:
+        sys.stderr.write("Usage: config_cli.py read <out_lua> | set <key=val> ...\n")
+        sys.exit(1)
+    action = sys.argv[1]
+    if action == "read":
+        cmd_read(sys.argv[2])
+    elif action == "set":
+        cmd_set(sys.argv[2:])
+    else:
+        sys.stderr.write(f"Unknown action: {action}\n")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
