@@ -7,8 +7,52 @@ local LrProgressScope = import 'LrProgressScope'
 
 local M = {}
 
+local function resolveUnifiedRoot()
+    local rootHint = LrPathUtils.child(_PLUGIN.path, 'engine_root.lua')
+    local ok, val = pcall(dofile, rootHint)
+    if ok and type(val) == 'string' and val ~= '' then
+        return val
+    end
+    return LrPathUtils.parent(_PLUGIN.path)
+end
+
 local function shellQuote(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
+local function loadConfiguredThreshold()
+    local root = resolveUnifiedRoot()
+    local pyBin = root .. '/.venv/bin/python'
+    local cfgCli = root .. '/engine/config_cli.py'
+    local checkPy = io.open(pyBin, 'r')
+    local checkCli = io.open(cfgCli, 'r')
+    if checkPy and checkCli then
+        checkPy:close()
+        checkCli:close()
+        local tmpLua = '/tmp/agy_cfg_read_runner.lua'
+        local rc = LrTasks.execute(shellQuote(pyBin) .. ' ' .. shellQuote(cfgCli) .. ' read ' .. shellQuote(tmpLua))
+        if rc == 0 then
+            local ok, tbl = pcall(dofile, tmpLua)
+            if ok and type(tbl) == 'table' and type(tbl.auto_tagger) == 'table' then
+                local v = tonumber(tbl.auto_tagger.similarity_threshold)
+                if v and v >= 0.50 and v <= 0.999 then
+                    return v
+                end
+            end
+        end
+    else
+        if checkPy then checkPy:close() end
+        if checkCli then checkCli:close() end
+    end
+    return 0.90
+end
+
+local function formatThreshold(v)
+    local s = string.format('%.2f', v)
+    if s:sub(-1) == '0' then
+        s = s:sub(1, -2)
+    end
+    return s
 end
 
 local function runWithLiveProgress(cmd, progressFile, progress)
@@ -86,10 +130,13 @@ function M.run(mode)
             return
         end
 
+        local threshold = loadConfiguredThreshold()
+        local threshStr = formatThreshold(threshold)
+
         local isGroupOnly = (mode == 'group_only')
         local title = isGroupOnly
-            and 'Antigravity AI：正在計算相似度 (>0.9) 並分組...'
-            or 'Antigravity AI：正在分析所有照片（人臉 / 眼神 / 閉眼 / 相似度）...'
+            and string.format('Antigravity AI：正在計算相似度 (>%s) 並分組...', threshStr)
+            or string.format('Antigravity AI：正在分析所有照片（人臉 / 眼神 / 閉眼 / 相似度 >%s）...', threshStr)
 
         local progress = LrProgressScope({ title = title })
         progress:setCancelable(true)
@@ -128,6 +175,7 @@ function M.run(mode)
         local tmpProg = '/tmp/agy_lrc_progress.txt'
         local cliPath = LrPathUtils.child(_PLUGIN.path, 'analyze_cli')
         local cmd = shellQuote(cliPath) .. ' ' .. shellQuote(tmpIn) .. ' ' .. shellQuote(tmpOut)
+            .. ' --threshold ' .. string.format('%.2f', threshold)
             .. ' --progress ' .. shellQuote(tmpProg)
         if isGroupOnly then
             cmd = cmd .. ' --group-only'
@@ -153,8 +201,9 @@ function M.run(mode)
 
         local tags = result.tags or {}
         local groups = result.groups or {}
+        local usedThresh = result.threshold or threshStr
         local sourceName = getActiveSourceLabel(catalog)
-        local rootSetName = 'AI 相似分組 (>0.9)'
+        local rootSetName = string.format('AI 相似分組 (>%s)', usedThresh)
 
         local colorCounts = { red = 0, yellow = 0, blue = 0, purple = 0 }
         local taggedCount = 0
@@ -252,9 +301,9 @@ function M.run(mode)
         if isGroupOnly then
             msg = string.format(
                 '已完成「%s」共 %d 張照片的相似度分析（沒有刪除任何照片）！\n\n' ..
-                '• 依原本資料夾分開比對，共在 %d 個資料夾找到 %d 組相似度 > 0.9（共 %d 張）\n' ..
+                '• 依原本資料夾分開比對，共在 %d 個資料夾找到 %d 組相似度 > %s（共 %d 張）\n' ..
                 '• 已在左側「集合」面板建立階層結構：\n  「%s」→ <原本資料夾名稱> → 相似組 #01、#02 ...',
-                sourceName, #pathLines, folderSetCount, #groups, groupedPhotoCount, rootSetName
+                sourceName, #pathLines, folderSetCount, #groups, usedThresh, groupedPhotoCount, rootSetName
             )
         else
             msg = string.format(
@@ -263,12 +312,12 @@ function M.run(mode)
                 '• 🔴 紅色（並沒有五官）：%d 張\n' ..
                 '• 🟡 黃色（已合起雙眼）：%d 張\n' ..
                 '• 🔵 藍色（人眼並沒有望著我）：%d 張\n' ..
-                '• 🟣 紫色（相似度超過 0.9）：%d 張\n\n' ..
-                '相似分組（> 0.9，依原資料夾分開）：\n' ..
+                '• 🟣 紫色（相似度超過 %s）：%d 張\n\n' ..
+                '相似分組（> %s，依原資料夾分開）：\n' ..
                 '• 共在 %d 個資料夾分成 %d 組（%d 張），位於左側「集合」面板：\n  「%s」→ <原本資料夾名稱> → 相似組 #01 ...',
                 sourceName, #pathLines, taggedCount,
-                colorCounts.red, colorCounts.yellow, colorCounts.blue, colorCounts.purple,
-                folderSetCount, #groups, groupedPhotoCount, rootSetName
+                colorCounts.red, colorCounts.yellow, colorCounts.blue, usedThresh, colorCounts.purple,
+                usedThresh, folderSetCount, #groups, groupedPhotoCount, rootSetName
             )
         end
 

@@ -40,6 +40,7 @@ def parse_typed(val_str):
 
 def cmd_read(out_lua):
     cfg = load_cfg()
+    at = cfg.get("auto_tagger", {})
     sr = cfg.get("skin_retouch", {})
     fg = cfg.get("face_grouper", {})
     onnx_files = sorted(os.path.basename(p) for p in glob.glob(os.path.join(MODELS_DIR, "*.onnx")))
@@ -52,6 +53,9 @@ def cmd_read(out_lua):
         "return {",
         f'    device = "{lua_escape(cfg.get("device", "coreml"))}",',
         f"    availableModels = {{ {models_lua} }},",
+        "    auto_tagger = {",
+        f'        similarity_threshold = {float(at.get("similarity_threshold", 0.90)):.3f},',
+        "    },",
         "    skin_retouch = {",
         f'        backend = "{lua_escape(sr.get("backend", "onnx_semantic"))}",',
         f'        body_parsing_model = "{lua_escape(sr.get("body_parsing_model", "models/segformer_b2_clothes.onnx"))}",',

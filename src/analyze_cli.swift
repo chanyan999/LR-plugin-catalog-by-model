@@ -328,7 +328,7 @@ for i in 0..<n {
     }
 }
 group.wait()
-writeProgress(0.84, "正在進行各資料夾相似度 > 0.9 分群計算...")
+writeProgress(0.84, String(format: "正在進行各資料夾相似度 > %.2f 分群計算...", threshold))
 
 // Helper: compute folderChain per folder relative to common ancestor of all folders
 let uniqueFolders = Array(Set(results.map { $0.folderPath })).sorted()
@@ -438,8 +438,21 @@ for fp in uniqueFolders {
     }
 }
 
+func formatThreshold(_ t: Float) -> String {
+    let s = String(format: "%.2f", t)
+    if s.hasSuffix("0") {
+        return String(s.dropLast())
+    }
+    return s
+}
+
+let threshStr = formatThreshold(threshold)
+let simKwName = "AI_相似度超過\(threshStr)"
+
 // Output Lua table
 var lines: [String] = ["return {"]
+lines.append("    threshold = \"\(threshStr)\",")
+lines.append("    simKeyword = \"\(luaEscape(simKwName))\",")
 lines.append("    tags = {")
 for r in results {
     var kws: [String] = []
@@ -457,7 +470,7 @@ for r in results {
         if color == nil { color = "blue" }
     }
     if r.highSim {
-        kws.append("AI_相似度超過0.9")
+        kws.append(simKwName)
         kws.append(String(format: "AI_相似組_%02d", r.groupId))
         if color == nil { color = "purple" }
     }

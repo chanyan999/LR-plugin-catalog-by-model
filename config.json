@@ -1,7 +1,11 @@
 {
-  "version": "3.1",
+  "version": "3.2",
+  "language": "zh-TW",
   "python_path": ".venv/bin/python",
   "device": "coreml",
+  "auto_tagger": {
+    "similarity_threshold": 0.9
+  },
   "skin_retouch": {
     "backend": "onnx_semantic",
     "body_parsing_model": "models/segformer_b2_clothes.onnx",
