@@ -22,6 +22,7 @@ TRANSLATIONS = {
 
         "face_name": "Antigravity AI 人物自動分組 (A/B/C)",
         "face_menu_run": "AI 人物辨識自動分組 (A / B / A,B / A,B,C，不刪除照片)",
+        "face_menu_panel": "🪟 開啟人物分組浮動面板...",
         "face_menu_cfg": "⚙️ 選擇與設定 AI 人物辨識模型...",
         "face_pm_title": "AI 人物辨識模型選擇 (config.json)",
         "face_pm_desc": "可隨時切換 InsightFace ArcFace (w600k_mbf / w600k_r50 / glintr100)、Apple Vision 或自訂 .onnx 模型。",
@@ -47,6 +48,7 @@ TRANSLATIONS = {
 
         "face_name": "Antigravity AI 人物自动分组 (A/B/C)",
         "face_menu_run": "AI 人物识别自动分组 (A / B / A,B / A,B,C，不删除照片)",
+        "face_menu_panel": "🪟 打开人物分组浮动面板...",
         "face_menu_cfg": "⚙️ 选择与设定 AI 人物识别模型...",
         "face_pm_title": "AI 人物识别模型选择 (config.json)",
         "face_pm_desc": "可随时切换 InsightFace ArcFace (w600k_mbf / w600k_r50 / glintr100)、Apple Vision 或自定义 .onnx 模型。",
@@ -72,6 +74,7 @@ TRANSLATIONS = {
 
         "face_name": "Antigravity AI Face Grouper (A/B/C)",
         "face_menu_run": "AI Person Clustering (Group A / B / A,B / A,B,C)",
+        "face_menu_panel": "🪟 Open Floating Face Grouper Panel...",
         "face_menu_cfg": "⚙️ Face Recognition AI Model Settings...",
         "face_pm_title": "AI Face Recognition Model (config.json)",
         "face_pm_desc": "Switch between InsightFace ArcFace (w600k_mbf / w600k_r50 / glintr100), Apple Vision, or custom .onnx models.",
@@ -97,6 +100,7 @@ TRANSLATIONS = {
 
         "face_name": "Antigravity AI 人物別自動グルーピング (A/B/C)",
         "face_menu_run": "AI 人物認識自動グルーピング (A / B / A,B / A,B,C)",
+        "face_menu_panel": "🪟 人物グループ用フローティングパネルを開く...",
         "face_menu_cfg": "⚙️ 人物認識 AI モデル設定...",
         "face_pm_title": "AI 人物認識モデル設定 (config.json)",
         "face_pm_desc": "InsightFace ArcFace (w600k_mbf / w600k_r50 / glintr100)・Apple Vision・カスタム .onnx モデルを切り替えられます。",
@@ -216,22 +220,42 @@ def main():
         write_file(
             os.path.join(p2, "Info.lua"),
             f"""return {{
-    LrSdkVersion = 6.0,
+    LrSdkVersion = 14.3,
     LrSdkMinimumVersion = 4.0,
     LrToolkitIdentifier = 'com.antigravity.facegrouper',
     LrPluginName = '{lua_str(t["face_name"])}',
     LrPluginInfoProvider = 'PluginInfoProvider.lua',
-    LrLibraryMenuItems = {{
+    LrShutdownPlugin = 'Shutdown.lua',
+    LrShutdownApp = 'Shutdown.lua',
+    LrExportMenuItems = {{
         {{
             title = '{lua_str(t["face_menu_run"])}',
             file = 'GroupFaces.lua',
+        }},
+        {{
+            title = '{lua_str(t["face_menu_panel"])}',
+            file = 'FacePanel.lua',
         }},
         {{
             title = '{lua_str(t["face_menu_cfg"])}',
             file = 'ModelSettings.lua',
         }},
     }},
-    VERSION = {{ major = 1, minor = 2, revision = 0, build = 1 }},
+    LrLibraryMenuItems = {{
+        {{
+            title = '{lua_str(t["face_menu_run"])}',
+            file = 'GroupFaces.lua',
+        }},
+        {{
+            title = '{lua_str(t["face_menu_panel"])}',
+            file = 'FacePanel.lua',
+        }},
+        {{
+            title = '{lua_str(t["face_menu_cfg"])}',
+            file = 'ModelSettings.lua',
+        }},
+    }},
+    VERSION = {{ major = 1, minor = 3, revision = 0, build = 1 }},
 }}
 """,
         )

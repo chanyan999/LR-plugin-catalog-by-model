@@ -85,11 +85,16 @@ swiftc -O "$SCRIPT_DIR/src/analyze_cli.swift" \
   -framework Vision -framework ImageIO -framework CoreGraphics
 chmod +x "$SCRIPT_DIR/AntigravityAutoTagger.lrplugin/analyze_cli"
 
-echo "3. 編譯 AntigravityFaceGrouper Apple 備援引擎..."
+echo "3. 編譯 AntigravityFaceGrouper Apple 備援引擎與人物分組浮動面板..."
 swiftc -O "$SCRIPT_DIR/src/face_group_cli.swift" \
   -o "$SCRIPT_DIR/AntigravityFaceGrouper.lrplugin/face_group_cli" \
   -framework Vision -framework ImageIO -framework CoreGraphics
 chmod +x "$SCRIPT_DIR/AntigravityFaceGrouper.lrplugin/face_group_cli"
+
+swiftc -O "$SCRIPT_DIR/src/face_panel_app.swift" \
+  -o "$SCRIPT_DIR/engine/face_panel_app" \
+  -framework AppKit
+chmod +x "$SCRIPT_DIR/engine/face_panel_app"
 
 echo "4. 編譯 AntigravitySkinRetouch Apple 備援引擎與浮動置前面板..."
 swiftc -O "$SCRIPT_DIR/src/skin_retouch_cli.swift" \
