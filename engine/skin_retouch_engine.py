@@ -763,31 +763,32 @@ def run_onnx_skin_retouch(paths_file, out_lua_file, strength, cfg, progress_file
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
-    # Write Lua table
-    lines = ["return {"]
-    for r in results:
-        lines.append("    {")
-        lines.append(f'        inputPath = "{lua_escape(r["inputPath"])}",')
-        lines.append(f'        backend = "{lua_escape(backend_label)}",')
-        lines.append(f'        exifOrientation = {r["exifOrientation"]},')
-        lines.append(f'        faceCount = {r["faceCount"]},')
-        lines.append(f'        blemishCount = {len(r["spots"])},')
-        lines.append("        spots = {")
-        for sp in r["spots"]:
-            lines.append(
-                f"            {{ x = {sp['x']:.6f}, y = {sp['y']:.6f}, r = {sp['r']:.6f}, sx = {sp['sx']:.6f}, sy = {sp['sy']:.6f} }},"
+    # Write streaming AGY_SKIN_V2 format (zero Lua dofile / zero Lua 5.1 constant table limit -> scales to 10,000+ photos!)
+    clean_backend = backend_label.replace("\t", " ").replace("\r", " ").replace("\n", " ")
+    tmp_out = out_lua_file + ".tmp"
+    with open(tmp_out, "w", encoding="utf-8") as f:
+        f.write("AGY_SKIN_V2\n")
+        for r in results:
+            in_path = r["inputPath"].replace("\r", "").replace("\n", "")
+            f.write(
+                f"P\t{r['exifOrientation']}\t{r['faceCount']}\t{len(r['spots'])}\t{clean_backend}\t{in_path}\n"
             )
-        lines.append("        },")
-        lines.append("        skinStrokes = {")
-        for st in r["skinStrokes"]:
-            pts_lua = ", ".join(f"{{ {p[0]:.6f}, {p[1]:.6f} }}" for p in st["points"])
-            lines.append(f"            {{ r = {st['r']:.6f}, points = {{ {pts_lua} }} }},")
-        lines.append("        },")
-        lines.append("    },")
-    lines.append("}")
-
-    with open(out_lua_file, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+            for sp in r["spots"]:
+                f.write(
+                    f"S\t{sp['x']:.6f}\t{sp['y']:.6f}\t{sp['r']:.6f}\t{sp['sx']:.6f}\t{sp['sy']:.6f}\n"
+                )
+            for st in r["skinStrokes"]:
+                pts = st["points"]
+                if not pts:
+                    continue
+                r_str = f"{st['r']:.6f}"
+                # Chunk up to 150 points per line so Lua line buffers stay small and fast
+                for k in range(0, len(pts), 150):
+                    chunk = pts[k : k + 150]
+                    pts_str = " ".join(f"{p[0]:.6f} {p[1]:.6f}" for p in chunk)
+                    f.write(f"D\t{r_str}\t{pts_str}\n")
+            f.write("E\n")
+    os.replace(tmp_out, out_lua_file)
 
 
 def main():

@@ -605,7 +605,7 @@ function M.launch(unifiedRoot, lang, initialTab)
         local ticks = 0
         while _G.AGY_UNIFIED_OPEN do
             ticks = ticks + 1
-            if ticks % 10 == 1 then
+            if ticks % 7 == 1 then
                 writeFileText(HB_FILE, tostring(os.time()) .. '\n')
             end
 
@@ -717,8 +717,11 @@ function M.launch(unifiedRoot, lang, initialTab)
                 end
             end
 
-            if ticks > 60 and ticks % 20 == 0 then
-                if not isExistingPanelAlive() then
+            if ticks > 60 then
+                -- Fast non-forking check every ~1.5s; only shell-verify PID every ~30s
+                if ticks % 10 == 0 and not LrFileUtils.exists(PID_FILE) then
+                    break
+                elseif ticks % 200 == 0 and not isExistingPanelAlive() then
                     break
                 end
             end

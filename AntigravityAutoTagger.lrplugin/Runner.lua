@@ -35,7 +35,26 @@ local function shellQuote(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
-local function loadConfiguredThreshold()
+local function loadAutoTaggerConfig()
+    local cfg = {
+        similarity_threshold = 0.90,
+        eye_closed_percent = 60,
+        enable_no_face = true,
+        enable_eyes_closed = true,
+        enable_not_looking = true,
+        enable_similar = true,
+        color_no_face = 'red',
+        color_eyes_closed = 'yellow',
+        color_not_looking = 'blue',
+        color_similar = 'purple',
+        gaze_max_yaw = 60.0,
+        gaze_max_pitch = 30.0,
+        gaze_max_pupil_x = 16.5,
+        gaze_max_pupil_y = 24.0,
+        gaze_combo_yaw = 44.0,
+        gaze_combo_pupil_x = 13.5,
+        gaze_subject_only = false,
+    }
     local root = resolveUnifiedRoot()
     local pyBin = root .. '/.venv/bin/python'
     local cfgCli = root .. '/engine/config_cli.py'
@@ -49,17 +68,50 @@ local function loadConfiguredThreshold()
         if rc == 0 then
             local ok, tbl = pcall(dofile, tmpLua)
             if ok and type(tbl) == 'table' and type(tbl.auto_tagger) == 'table' then
-                local v = tonumber(tbl.auto_tagger.similarity_threshold)
+                local at = tbl.auto_tagger
+                local v = tonumber(at.similarity_threshold)
                 if v and v >= 0.50 and v <= 0.999 then
-                    return v
+                    cfg.similarity_threshold = v
                 end
+                local e = tonumber(at.eye_closed_percent)
+                if e and e >= 20 and e <= 95 then
+                    cfg.eye_closed_percent = math.floor(e + 0.5)
+                end
+                if at.enable_no_face ~= nil then cfg.enable_no_face = (at.enable_no_face == true) end
+                if at.enable_eyes_closed ~= nil then cfg.enable_eyes_closed = (at.enable_eyes_closed == true) end
+                if at.enable_not_looking ~= nil then cfg.enable_not_looking = (at.enable_not_looking == true) end
+                if at.enable_similar ~= nil then cfg.enable_similar = (at.enable_similar == true) end
+                local validColors = { red = true, yellow = true, green = true, blue = true, purple = true, none = true }
+                if type(at.color_no_face) == 'string' and validColors[at.color_no_face] then cfg.color_no_face = at.color_no_face end
+                if type(at.color_eyes_closed) == 'string' and validColors[at.color_eyes_closed] then cfg.color_eyes_closed = at.color_eyes_closed end
+                if type(at.color_not_looking) == 'string' and validColors[at.color_not_looking] then cfg.color_not_looking = at.color_not_looking end
+                if type(at.color_similar) == 'string' and validColors[at.color_similar] then cfg.color_similar = at.color_similar end
+                local gy = tonumber(at.gaze_max_yaw); if gy and gy >= 15 and gy <= 85 then cfg.gaze_max_yaw = gy end
+                local gp = tonumber(at.gaze_max_pitch); if gp and gp >= 10 and gp <= 60 then cfg.gaze_max_pitch = gp end
+                local gpx = tonumber(at.gaze_max_pupil_x); if gpx and gpx >= 5 and gpx <= 35 then cfg.gaze_max_pupil_x = gpx end
+                local gpy = tonumber(at.gaze_max_pupil_y); if gpy and gpy >= 8 and gpy <= 45 then cfg.gaze_max_pupil_y = gpy end
+                local gcy = tonumber(at.gaze_combo_yaw); if gcy and gcy >= 15 and gcy <= 75 then cfg.gaze_combo_yaw = gcy end
+                local gcx = tonumber(at.gaze_combo_pupil_x); if gcx and gcx >= 5 and gcx <= 30 then cfg.gaze_combo_pupil_x = gcx end
+                if at.gaze_subject_only ~= nil then cfg.gaze_subject_only = (at.gaze_subject_only == true) end
             end
         end
     else
         if checkPy then checkPy:close() end
         if checkCli then checkCli:close() end
     end
-    return 0.90
+    return cfg
+end
+
+local function colorBadge(c)
+    local map = {
+        red    = '🔴 紅色',
+        yellow = '🟡 黃色',
+        green  = '🟢 綠色',
+        blue   = '🔵 藍色',
+        purple = '🟣 紫色',
+        none   = '⚪ 不標顏色',
+    }
+    return map[c] or '⚪ 不標顏色'
 end
 
 local function formatThreshold(v)
@@ -151,13 +203,30 @@ function M.run(mode)
             return
         end
 
-        local threshold = loadConfiguredThreshold()
+        local tagCfg = loadAutoTaggerConfig()
+        local threshold = tagCfg.similarity_threshold
+        local eyeClosedPct = tagCfg.eye_closed_percent
         local threshStr = formatThreshold(threshold)
 
         local isGroupOnly = (mode == 'group_only')
-        local title = isGroupOnly
-            and string.format('Antigravity AI：正在計算相似度 (>%s) 並分組...', threshStr)
-            or string.format('Antigravity AI：正在分析所有照片（人臉 / 眼神 / 閉眼 / 相似度 >%s）...', threshStr)
+        local enNoFace = (not isGroupOnly) and tagCfg.enable_no_face
+        local enEyes = (not isGroupOnly) and tagCfg.enable_eyes_closed
+        local enNotLook = (not isGroupOnly) and tagCfg.enable_not_looking
+        local enSimilar = isGroupOnly or tagCfg.enable_similar
+
+        if not (enNoFace or enEyes or enNotLook or enSimilar) then
+            notifyUnifiedPanel(nil, '⚠️ 請至少勾選一項分析項目')
+            LrDialogs.message('未勾選任何分析項目', '請至少勾選一項要啟用的選片分析項目（五官 / 閉眼 / 並沒有望向我 / 相似連拍）再執行。', 'warning')
+            return
+        end
+
+        local enabledLabels = {}
+        if enNoFace then table.insert(enabledLabels, '五官') end
+        if enEyes then table.insert(enabledLabels, string.format('閉眼≥%d%%', eyeClosedPct)) end
+        if enNotLook then table.insert(enabledLabels, '沒有望向我') end
+        if enSimilar then table.insert(enabledLabels, '相似>' .. threshStr) end
+
+        local title = 'Antigravity AI：正在分析照片（' .. table.concat(enabledLabels, ' / ') .. '）...'
 
         local progress = LrProgressScope({ title = title })
         progress:setCancelable(true)
@@ -200,10 +269,23 @@ function M.run(mode)
         end
         local cmd = shellQuote(cliPath) .. ' ' .. shellQuote(tmpIn) .. ' ' .. shellQuote(tmpOut)
             .. ' --threshold ' .. string.format('%.2f', threshold)
+            .. ' --eye-closed-pct ' .. tostring(eyeClosedPct)
+            .. ' --enable-no-face ' .. (enNoFace and '1' or '0')
+            .. ' --enable-eyes-closed ' .. (enEyes and '1' or '0')
+            .. ' --enable-not-looking ' .. (enNotLook and '1' or '0')
+            .. ' --enable-similar ' .. (enSimilar and '1' or '0')
+            .. ' --color-no-face ' .. shellQuote(tagCfg.color_no_face)
+            .. ' --color-eyes-closed ' .. shellQuote(tagCfg.color_eyes_closed)
+            .. ' --color-not-looking ' .. shellQuote(tagCfg.color_not_looking)
+            .. ' --color-similar ' .. shellQuote(tagCfg.color_similar)
+            .. ' --gaze-max-yaw ' .. string.format('%.1f', tagCfg.gaze_max_yaw)
+            .. ' --gaze-max-pitch ' .. string.format('%.1f', tagCfg.gaze_max_pitch)
+            .. ' --gaze-max-pupil-x ' .. string.format('%.2f', tagCfg.gaze_max_pupil_x)
+            .. ' --gaze-max-pupil-y ' .. string.format('%.2f', tagCfg.gaze_max_pupil_y)
+            .. ' --gaze-combo-yaw ' .. string.format('%.1f', tagCfg.gaze_combo_yaw)
+            .. ' --gaze-combo-pupil-x ' .. string.format('%.2f', tagCfg.gaze_combo_pupil_x)
+            .. ' --gaze-subject-only ' .. (tagCfg.gaze_subject_only and '1' or '0')
             .. ' --progress ' .. shellQuote(tmpProg)
-        if isGroupOnly then
-            cmd = cmd .. ' --group-only'
-        end
 
         local exitCode, canceled = runWithLiveProgress(cmd, tmpProg, progress)
         if canceled then
@@ -227,20 +309,24 @@ function M.run(mode)
 
         local tags = result.tags or {}
         local groups = result.groups or {}
+        local notLookingGroups = result.notLookingGroups or {}
         local usedThresh = result.threshold or threshStr
         local sourceName = getActiveSourceLabel(catalog)
         local rootSetName = string.format('AI 相似分組 (>%s)', usedThresh)
+        local notLookingRootName = 'AI 並沒有望向我'
 
         local colorCounts = { red = 0, yellow = 0, blue = 0, purple = 0 }
         local taggedCount = 0
         local groupedPhotoCount = 0
         local folderSetCount = 0
         local seenFolderKeys = {}
+        local notLookingPhotoCount = 0
+        local notLookingFolderCount = 0
 
         progress:setPortionComplete(0.95, 1.0)
-        progress:setCaption('正在依原本資料夾結構寫入標籤與相似分組集合（不刪除任何照片）...')
+        progress:setCaption('正在依原本資料夾結構寫入標籤與分組集合（不刪除任何照片）...')
 
-        catalog:withWriteAccessDo('Antigravity AI 標籤與相似分組', function()
+        catalog:withWriteAccessDo('Antigravity AI 標籤與分組', function()
             local kwCache = {}
             local function getKw(name)
                 if not kwCache[name] then
@@ -253,7 +339,7 @@ function M.run(mode)
             for _, entry in ipairs(tags) do
                 local photo = photoByPath[entry.path]
                 if photo then
-                    if entry.color then
+                    if entry.color and entry.color ~= '' and entry.color ~= 'none' then
                         if not isGroupOnly then
                             photo:setRawMetadata('colorNameForLabel', entry.color)
                         else
@@ -275,7 +361,7 @@ function M.run(mode)
                 end
             end
 
-            -- 2. Create nested Collection Sets mirroring original folder structure
+            -- 2. Create nested Similarity Collection Sets mirroring original folder structure
             if #groups > 0 then
                 local rootSet = catalog:createCollectionSet(rootSetName, nil, true)
                 local setCache = {}
@@ -319,36 +405,95 @@ function M.run(mode)
                     end
                 end
             end
+
+            -- 3. Create "並沒有望向我" Collection Set mirroring original folder structure
+            if #notLookingGroups > 0 then
+                local nlRootSet = catalog:createCollectionSet(notLookingRootName, nil, true)
+                local nlSetCache = {}
+                local nlSeenKeys = {}
+
+                local function getOrCreateNLFolderSet(chain)
+                    local curParent = nlRootSet
+                    local key = ''
+                    for _, seg in ipairs(chain) do
+                        key = key .. '/' .. seg
+                        if not nlSetCache[key] then
+                            nlSetCache[key] = catalog:createCollectionSet(seg, curParent, true)
+                        end
+                        curParent = nlSetCache[key]
+                    end
+                    if not nlSeenKeys[key] then
+                        nlSeenKeys[key] = true
+                        notLookingFolderCount = notLookingFolderCount + 1
+                    end
+                    return curParent
+                end
+
+                for _, grp in ipairs(notLookingGroups) do
+                    local nlPhotos = {}
+                    for _, pth in ipairs(grp.paths or {}) do
+                        local photo = photoByPath[pth]
+                        if photo then
+                            table.insert(nlPhotos, photo)
+                        end
+                    end
+                    if #nlPhotos >= 1 then
+                        local chain = grp.folderChain
+                        if not chain or #chain == 0 then
+                            chain = { sourceName }
+                        end
+                        local folderSet = getOrCreateNLFolderSet(chain)
+                        local col = catalog:createCollection('Group 並沒有望向我', folderSet, true)
+                        col:removeAllPhotos()
+                        col:addPhotos(nlPhotos)
+                        notLookingPhotoCount = notLookingPhotoCount + #nlPhotos
+                    end
+                end
+            end
         end)
 
         progress:done()
 
-        local msg
-        if isGroupOnly then
-            msg = string.format(
-                '已完成「%s」共 %d 張照片的相似度分析（沒有刪除任何照片）！\n\n' ..
-                '• 依原本資料夾分開比對，共在 %d 個資料夾找到 %d 組相似度 > %s（共 %d 張）\n' ..
-                '• 已在左側「集合」面板建立階層結構：\n  「%s」→ <原本資料夾名稱> → 相似組 #01、#02 ...',
-                sourceName, #pathLines, folderSetCount, #groups, usedThresh, groupedPhotoCount, rootSetName
-            )
-        else
-            msg = string.format(
-                '已完成「%s」共 %d 張照片的 AI 分析與分組（沒有刪除任何照片）！\n\n' ..
-                '標籤統計（共標記 %d 張）：\n' ..
-                '• 🔴 紅色（並沒有五官）：%d 張\n' ..
-                '• 🟡 黃色（已合起雙眼）：%d 張\n' ..
-                '• 🔵 藍色（人眼並沒有望著我）：%d 張\n' ..
-                '• 🟣 紫色（相似度超過 %s）：%d 張\n\n' ..
-                '相似分組（> %s，依原資料夾分開）：\n' ..
-                '• 共在 %d 個資料夾分成 %d 組（%d 張），位於左側「集合」面板：\n  「%s」→ <原本資料夾名稱> → 相似組 #01 ...',
-                sourceName, #pathLines, taggedCount,
-                colorCounts.red, colorCounts.yellow, colorCounts.blue, usedThresh, colorCounts.purple,
-                usedThresh, folderSetCount, #groups, groupedPhotoCount, rootSetName
-            )
+        local counts = result.counts or {}
+        local usedEyePct = tonumber(result.eyeClosedPct) or eyeClosedPct
+        local statLines = {}
+        if enNoFace then
+            table.insert(statLines, string.format('• %s｜並沒有五官：%d 張', colorBadge(tagCfg.color_no_face), counts.noFace or 0))
+        end
+        if enEyes then
+            table.insert(statLines, string.format('• %s｜已合起雙眼（閉眼程度 ≥%d%%）：%d 張', colorBadge(tagCfg.color_eyes_closed), usedEyePct, counts.eyesClosed or 0))
+        end
+        if enNotLook then
+            table.insert(statLines, string.format('• %s｜並沒有望向我：%d 張', colorBadge(tagCfg.color_not_looking), counts.notLooking or 0))
+        end
+        if enSimilar then
+            table.insert(statLines, string.format('• %s｜相似連拍（> %s）：%d 張（共 %d 組）', colorBadge(tagCfg.color_similar), usedThresh, counts.similar or groupedPhotoCount, #groups))
         end
 
-        notifyUnifiedPanel(nil, string.format('✅ 選片分析完成：%d 張 → %d 組相似照', #pathLines, #groups))
-        LrDialogs.message('Antigravity AI 完成', msg, 'info')
+        local groupLines = {}
+        if enSimilar then
+            table.insert(groupLines, string.format('• 相似分組（> %s）：%d 個資料夾共 %d 組（%d 張）→「%s」', usedThresh, folderSetCount, #groups, groupedPhotoCount, rootSetName))
+        end
+        if enNotLook then
+            table.insert(groupLines, string.format('• 並沒有望向我分組：%d 張（%d 個資料夾）→「%s」→ Group 並沒有望向我', notLookingPhotoCount, notLookingFolderCount, notLookingRootName))
+        end
+
+        local msg = string.format(
+            '已完成「%s」共 %d 張照片的 AI 選片分析（沒有刪除任何照片）！\n\n已啟用項目統計（共標記 %d 張）：\n%s',
+            sourceName, #pathLines, taggedCount, table.concat(statLines, '\n')
+        )
+        if #groupLines > 0 then
+            msg = msg .. '\n\n已建立左側「集合」面板分組：\n' .. table.concat(groupLines, '\n')
+        end
+
+        local statusParts = {}
+        if enNoFace then table.insert(statusParts, string.format('無臉%d', counts.noFace or 0)) end
+        if enEyes then table.insert(statusParts, string.format('閉眼%d', counts.eyesClosed or 0)) end
+        if enNotLook then table.insert(statusParts, string.format('未望%d', notLookingPhotoCount)) end
+        if enSimilar then table.insert(statusParts, string.format('相似%d組', #groups)) end
+        notifyUnifiedPanel(nil, '✅ 完成：' .. table.concat(statusParts, '｜'))
+
+        LrDialogs.message('Antigravity AI 選片完成', msg, 'info')
     end)
 end
 

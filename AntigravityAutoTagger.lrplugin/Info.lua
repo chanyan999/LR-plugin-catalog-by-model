@@ -4,11 +4,9 @@ return {
     LrToolkitIdentifier = 'com.antigravity.autotagger',
     LrPluginName = 'Antigravity AI 標籤與相似分組',
     LrPluginInfoProvider = 'PluginInfoProvider.lua',
-    LrShutdownPlugin = 'Shutdown.lua',
-    LrShutdownApp = 'Shutdown.lua',
     LrExportMenuItems = {
         {
-            title = 'AI 全自動分析標籤 + 相似分組 (不刪除照片)',
+            title = 'AI 全自動選片分析與分組 (依勾選項目，不刪除照片)',
             file = 'AnalyzeAndTag.lua',
         },
         {
@@ -20,13 +18,13 @@ return {
             file = 'TaggerPanel.lua',
         },
         {
-            title = '⚙️ 設定相似度門檻 (預設 0.9)...',
+            title = '⚙️ 設定選片啟用項目、標籤顏色與門檻...',
             file = 'ThresholdSettings.lua',
         },
     },
     LrLibraryMenuItems = {
         {
-            title = 'AI 全自動分析標籤 + 相似分組 (不刪除照片)',
+            title = 'AI 全自動選片分析與分組 (依勾選項目，不刪除照片)',
             file = 'AnalyzeAndTag.lua',
         },
         {
@@ -38,7 +36,7 @@ return {
             file = 'TaggerPanel.lua',
         },
         {
-            title = '⚙️ 設定相似度門檻 (預設 0.9)...',
+            title = '⚙️ 設定選片啟用項目、標籤顏色與門檻...',
             file = 'ThresholdSettings.lua',
         },
     },

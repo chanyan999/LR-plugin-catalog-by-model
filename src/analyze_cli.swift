@@ -159,17 +159,89 @@ func luaEscape(_ s: String) -> String {
 
 let args = CommandLine.arguments
 guard args.count >= 3 else {
-    fputs("Usage: analyze_cli <paths_txt> <output_lua> [--group-only] [--threshold 0.90] [--progress <file>]\n", stderr)
+    fputs("Usage: analyze_cli <paths_txt> <output_lua> [--group-only | --not-looking-only] [--threshold 0.90] [--eye-closed-pct 60] [--enable-no-face 1|0] [--enable-eyes-closed 1|0] [--enable-not-looking 1|0] [--enable-similar 1|0] [--color-no-face red] [--color-eyes-closed yellow] [--color-not-looking blue] [--color-similar purple] [--progress <file>]\n", stderr)
     exit(1)
+}
+
+func argFlagBool(_ flag: String, defaultVal: Bool) -> Bool {
+    if let idx = args.firstIndex(of: flag), idx + 1 < args.count {
+        let v = args[idx + 1].lowercased()
+        return !(v == "0" || v == "false" || v == "no" || v == "off")
+    }
+    return defaultVal
+}
+
+let validColors: Set<String> = ["red", "yellow", "green", "blue", "purple", "none"]
+func argFlagColor(_ flag: String, defaultVal: String) -> String {
+    if let idx = args.firstIndex(of: flag), idx + 1 < args.count {
+        let v = args[idx + 1].lowercased()
+        if validColors.contains(v) { return v }
+    }
+    return defaultVal
 }
 
 let pathsFile = args[1]
 let outLuaFile = args[2]
 let groupOnly = args.contains("--group-only")
+let notLookingOnly = args.contains("--not-looking-only")
+
+var enableNoFace = argFlagBool("--enable-no-face", defaultVal: true)
+var enableEyesClosed = argFlagBool("--enable-eyes-closed", defaultVal: true)
+var enableNotLooking = argFlagBool("--enable-not-looking", defaultVal: true)
+var enableSimilar = argFlagBool("--enable-similar", defaultVal: true)
+
+if groupOnly {
+    enableNoFace = false
+    enableEyesClosed = false
+    enableNotLooking = false
+    enableSimilar = true
+} else if notLookingOnly {
+    enableNoFace = false
+    enableEyesClosed = false
+    enableNotLooking = true
+    enableSimilar = false
+}
+
+let colorNoFace = argFlagColor("--color-no-face", defaultVal: "red")
+let colorEyesClosed = argFlagColor("--color-eyes-closed", defaultVal: "yellow")
+let colorNotLooking = argFlagColor("--color-not-looking", defaultVal: "blue")
+let colorSimilar = argFlagColor("--color-similar", defaultVal: "purple")
+
+let needFaceAnalysis = enableNoFace || enableEyesClosed || enableNotLooking
+let needSimilarity = enableSimilar
+
 var threshold: Float = 0.90
 if let tIdx = args.firstIndex(of: "--threshold"), tIdx + 1 < args.count, let val = Float(args[tIdx + 1]) {
     threshold = val
 }
+// Eye closure degree percentage (20..95, default 60):
+//   0% = wide open (EAR >= 0.40), 50% = half-closed (EAR = 0.25), 60% = standard blink (EAR = 0.22), 100% = tightly shut (EAR <= 0.10)
+var eyeClosedPct: Int = 60
+if let eIdx = args.firstIndex(of: "--eye-closed-pct"), eIdx + 1 < args.count, let ev = Int(args[eIdx + 1]) {
+    eyeClosedPct = max(20, min(95, ev))
+}
+var eyeClosedEAR: Double = max(0.08, min(0.38, 0.40 - 0.30 * (Double(eyeClosedPct) / 100.0)))
+if let earIdx = args.firstIndex(of: "--eye-ear"), earIdx + 1 < args.count, let earVal = Double(args[earIdx + 1]) {
+    eyeClosedEAR = max(0.08, min(0.38, earVal))
+}
+let eyeSingleMaxEAR: Double = eyeClosedEAR + 0.03
+
+func argFlagDouble(_ flag: String, defaultVal: Double, minVal: Double, maxVal: Double) -> Double {
+    if let idx = args.firstIndex(of: flag), idx + 1 < args.count, let v = Double(args[idx + 1]) {
+        return max(minVal, min(maxVal, v))
+    }
+    return defaultVal
+}
+
+// Gaze ("not looking at me") configurable parameters
+let gazeMaxYaw: Double = argFlagDouble("--gaze-max-yaw", defaultVal: 60.0, minVal: 15.0, maxVal: 85.0)
+let gazeMaxPitch: Double = argFlagDouble("--gaze-max-pitch", defaultVal: 30.0, minVal: 10.0, maxVal: 60.0)
+let gazeMaxPupilX: Double = argFlagDouble("--gaze-max-pupil-x", defaultVal: 16.5, minVal: 5.0, maxVal: 35.0) / 100.0
+let gazeMaxPupilY: Double = argFlagDouble("--gaze-max-pupil-y", defaultVal: 24.0, minVal: 8.0, maxVal: 45.0) / 100.0
+let gazeComboYaw: Double = argFlagDouble("--gaze-combo-yaw", defaultVal: 44.0, minVal: 15.0, maxVal: 75.0)
+let gazeComboPupilX: Double = argFlagDouble("--gaze-combo-pupil-x", defaultVal: 13.5, minVal: 5.0, maxVal: 30.0) / 100.0
+let gazeSubjectOnly: Bool = argFlagBool("--gaze-subject-only", defaultVal: false)
+
 var progressFile: String? = nil
 if let pIdx = args.firstIndex(of: "--progress"), pIdx + 1 < args.count {
     progressFile = args[pIdx + 1]
@@ -212,7 +284,7 @@ let sem = DispatchSemaphore(value: 6)
 let group = DispatchGroup()
 let queue = DispatchQueue(label: "ai.analyze.queue", attributes: .concurrent)
 
-let thumbSize = groupOnly ? 256 : 1024
+let thumbSize = needFaceAnalysis ? 1024 : 256
 var processedDone = 0
 let reportStep = max(1, min(10, n / 25))
 writeProgress(0.02, String(format: "正在讀取與分析相片：0 / %d 張...", n))
@@ -234,12 +306,12 @@ for i in 0..<n {
                 return
             }
 
-            let pv = extractPixelVector(img, size: 32)
+            let pv = needSimilarity ? extractPixelVector(img, size: 32) : []
             var noFace = false
             var eyesClosed = false
             var notLooking = false
 
-            if !groupOnly {
+            if needFaceAnalysis {
                 let handler = VNImageRequestHandler(cgImage: img, options: [:])
                 let faceReq = VNDetectFaceLandmarksRequest()
                 try? handler.perform([faceReq])
@@ -252,8 +324,10 @@ for i in 0..<n {
                 if faces.isEmpty {
                     noFace = true
                 } else {
+                    let maxFaceArea = faces.map { Double($0.boundingBox.width * $0.boundingBox.height) }.max() ?? 0.0
                     var anyValidFeatures = false
                     for f in faces {
+                        let faceArea = Double(f.boundingBox.width * f.boundingBox.height)
                         let lm = f.landmarks
                         let lEye = lm?.leftEye?.normalizedPoints ?? []
                         let rEye = lm?.rightEye?.normalizedPoints ?? []
@@ -267,13 +341,14 @@ for i in 0..<n {
 
                         var thisFaceClosed = false
                         if let le = lEAR, let re = rEAR {
-                            if le < 0.26 && re < 0.26 && ((le + re) / 2.0) < 0.23 {
+                            if le < eyeSingleMaxEAR && re < eyeSingleMaxEAR && ((le + re) / 2.0) < eyeClosedEAR {
                                 thisFaceClosed = true
                                 eyesClosed = true
                             }
                         }
 
-                        if !thisFaceClosed {
+                        let isGazeTarget = (!gazeSubjectOnly) || (faceArea >= maxFaceArea * 0.35)
+                        if !thisFaceClosed && isGazeTarget {
                             let yawDeg = abs(f.yaw.map { $0.doubleValue * 180.0 / .pi } ?? 0.0)
                             let pitchDeg = abs(f.pitch.map { $0.doubleValue * 180.0 / .pi } ?? 0.0)
                             let lPupil = lm?.leftPupil?.normalizedPoints ?? []
@@ -292,13 +367,13 @@ for i in 0..<n {
                                 avgOffX = ro.0; avgOffY = ro.1
                             }
 
-                            if yawDeg >= 60.0 || pitchDeg >= 30.0 {
+                            if yawDeg >= gazeMaxYaw || pitchDeg >= gazeMaxPitch {
                                 notLooking = true
-                            } else if let ox = avgOffX, abs(ox) >= 0.165 {
+                            } else if let ox = avgOffX, abs(ox) >= gazeMaxPupilX {
                                 notLooking = true
-                            } else if let ox = avgOffX, yawDeg >= 44.0 && abs(ox) >= 0.135 {
+                            } else if let ox = avgOffX, yawDeg >= gazeComboYaw && abs(ox) >= gazeComboPupilX {
                                 notLooking = true
-                            } else if let oy = avgOffY, abs(oy) >= 0.24 {
+                            } else if let oy = avgOffY, abs(oy) >= gazeMaxPupilY {
                                 notLooking = true
                             }
                         }
@@ -318,9 +393,14 @@ for i in 0..<n {
             let done = processedDone
             if done == n || done % reportStep == 0 {
                 let frac = 0.02 + 0.80 * (Double(done) / Double(max(1, n)))
-                let label = groupOnly
-                    ? String(format: "計算圖片特徵中：%d / %d 張", done, n)
-                    : String(format: "AI 分析人臉／眼神／閉眼中：%d / %d 張", done, n)
+                let label: String
+                if !needFaceAnalysis {
+                    label = String(format: "計算圖片相似度特徵中：%d / %d 張", done, n)
+                } else if enableNotLooking && !enableNoFace && !enableEyesClosed && !enableSimilar {
+                    label = String(format: "AI 偵測視線方向（並沒有望向我）：%d / %d 張", done, n)
+                } else {
+                    label = String(format: "AI 選片分析中（依勾選項目）：%d / %d 張", done, n)
+                }
                 writeProgress(frac, label)
             }
             lock.unlock()
@@ -385,56 +465,71 @@ struct GroupOut {
 }
 
 var allGroups: [GroupOut] = []
+var notLookingGroups: [GroupOut] = []
 
-for fp in uniqueFolders {
-    let indices = folderToIndices[fp] ?? []
-    let m = indices.count
-    if m < 2 { continue }
+if needSimilarity {
+    for fp in uniqueFolders {
+        let indices = folderToIndices[fp] ?? []
+        let m = indices.count
+        if m < 2 { continue }
 
-    var edges: [(Int, Int)] = []
-    let edgeLock = NSLock()
-    DispatchQueue.concurrentPerform(iterations: m) { a in
-        let ia = indices[a]
-        if pixVecs[ia].isEmpty { return }
-        var localEdges: [(Int, Int)] = []
-        for b in (a + 1)..<m {
-            let ib = indices[b]
-            if pixVecs[ib].isEmpty { continue }
-            if dotProduct(pixVecs[ia], pixVecs[ib]) > threshold {
-                localEdges.append((a, b))
+        var edges: [(Int, Int)] = []
+        let edgeLock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: m) { a in
+            let ia = indices[a]
+            if pixVecs[ia].isEmpty { return }
+            var localEdges: [(Int, Int)] = []
+            for b in (a + 1)..<m {
+                let ib = indices[b]
+                if pixVecs[ib].isEmpty { continue }
+                if dotProduct(pixVecs[ia], pixVecs[ib]) > threshold {
+                    localEdges.append((a, b))
+                }
+            }
+            if !localEdges.isEmpty {
+                edgeLock.lock()
+                edges.append(contentsOf: localEdges)
+                edgeLock.unlock()
             }
         }
-        if !localEdges.isEmpty {
-            edgeLock.lock()
-            edges.append(contentsOf: localEdges)
-            edgeLock.unlock()
+
+        let uf = UnionFind(m)
+        for (a, b) in edges {
+            uf.union(a, b)
+        }
+
+        var clusters: [Int: [Int]] = [:]
+        for a in 0..<m {
+            let root = uf.find(a)
+            clusters[root, default: []].append(indices[a])
+        }
+
+        let validClusters = clusters.values
+            .filter { $0.count >= 2 }
+            .map { $0.sorted() }
+            .sorted { $0[0] < $1[0] }
+
+        let chain = folderToChain[fp] ?? [URL(fileURLWithPath: fp).lastPathComponent]
+        for (gIdx, members) in validClusters.enumerated() {
+            let gid = gIdx + 1
+            for idx in members {
+                results[idx].highSim = true
+                results[idx].groupId = gid
+            }
+            allGroups.append(GroupOut(folderPath: fp, folderChain: chain, id: gid, memberIndices: members))
         }
     }
+}
 
-    let uf = UnionFind(m)
-    for (a, b) in edges {
-        uf.union(a, b)
-    }
-
-    var clusters: [Int: [Int]] = [:]
-    for a in 0..<m {
-        let root = uf.find(a)
-        clusters[root, default: []].append(indices[a])
-    }
-
-    let validClusters = clusters.values
-        .filter { $0.count >= 2 }
-        .map { $0.sorted() }
-        .sorted { $0[0] < $1[0] }
-
-    let chain = folderToChain[fp] ?? [URL(fileURLWithPath: fp).lastPathComponent]
-    for (gIdx, members) in validClusters.enumerated() {
-        let gid = gIdx + 1
-        for idx in members {
-            results[idx].highSim = true
-            results[idx].groupId = gid
+if enableNotLooking {
+    var nlId = 0
+    for fp in uniqueFolders {
+        let indices = (folderToIndices[fp] ?? []).filter { results[$0].notLooking }
+        if !indices.isEmpty {
+            nlId += 1
+            let chain = folderToChain[fp] ?? [URL(fileURLWithPath: fp).lastPathComponent]
+            notLookingGroups.append(GroupOut(folderPath: fp, folderChain: chain, id: nlId, memberIndices: indices.sorted()))
         }
-        allGroups.append(GroupOut(folderPath: fp, folderChain: chain, id: gid, memberIndices: members))
     }
 }
 
@@ -449,40 +544,64 @@ func formatThreshold(_ t: Float) -> String {
 let threshStr = formatThreshold(threshold)
 let simKwName = "AI_相似度超過\(threshStr)"
 
+var cntNoFace = 0
+var cntEyesClosed = 0
+var cntNotLooking = 0
+var cntSimilar = 0
+
 // Output Lua table
 var lines: [String] = ["return {"]
 lines.append("    threshold = \"\(threshStr)\",")
+lines.append("    eyeClosedPct = \(eyeClosedPct),")
 lines.append("    simKeyword = \"\(luaEscape(simKwName))\",")
 lines.append("    tags = {")
 for r in results {
     var kws: [String] = []
     var color: String? = nil
-    if r.noFace {
+
+    if enableNoFace && r.noFace {
+        cntNoFace += 1
         kws.append("AI_並沒有五官")
-        if color == nil { color = "red" }
+        if color == nil && colorNoFace != "none" { color = colorNoFace }
     }
-    if r.eyesClosed {
+    if enableEyesClosed && r.eyesClosed {
+        cntEyesClosed += 1
         kws.append("AI_已合起雙眼")
-        if color == nil { color = "yellow" }
+        if color == nil && colorEyesClosed != "none" { color = colorEyesClosed }
     }
-    if r.notLooking {
+    if enableNotLooking && r.notLooking {
+        cntNotLooking += 1
         kws.append("AI_人眼並沒有望著我")
-        if color == nil { color = "blue" }
+        if color == nil && colorNotLooking != "none" { color = colorNotLooking }
     }
-    if r.highSim {
+    if enableSimilar && r.highSim {
+        cntSimilar += 1
         kws.append(simKwName)
         kws.append(String(format: "AI_相似組_%02d", r.groupId))
-        if color == nil { color = "purple" }
+        if color == nil && colorSimilar != "none" { color = colorSimilar }
     }
-    if let c = color, !kws.isEmpty {
+
+    if !kws.isEmpty {
         let kwLua = kws.map { "\"\(luaEscape($0))\"" }.joined(separator: ", ")
-        lines.append("        { path = \"\(luaEscape(r.path))\", color = \"\(c)\", keywords = { \(kwLua) } },")
+        if let c = color {
+            lines.append("        { path = \"\(luaEscape(r.path))\", color = \"\(c)\", keywords = { \(kwLua) } },")
+        } else {
+            lines.append("        { path = \"\(luaEscape(r.path))\", keywords = { \(kwLua) } },")
+        }
     }
 }
 lines.append("    },")
+lines.append("    counts = { noFace = \(cntNoFace), eyesClosed = \(cntEyesClosed), notLooking = \(cntNotLooking), similar = \(cntSimilar) },")
 
 lines.append("    groups = {")
 for grp in allGroups {
+    let chainLua = grp.folderChain.map { "\"\(luaEscape($0))\"" }.joined(separator: ", ")
+    let memberLua = grp.memberIndices.map { "\"\(luaEscape(paths[$0]))\"" }.joined(separator: ", ")
+    lines.append("        { id = \(grp.id), folderChain = { \(chainLua) }, paths = { \(memberLua) } },")
+}
+lines.append("    },")
+lines.append("    notLookingGroups = {")
+for grp in notLookingGroups {
     let chainLua = grp.folderChain.map { "\"\(luaEscape($0))\"" }.joined(separator: ", ")
     let memberLua = grp.memberIndices.map { "\"\(luaEscape(paths[$0]))\"" }.joined(separator: ", ")
     lines.append("        { id = \(grp.id), folderChain = { \(chainLua) }, paths = { \(memberLua) } },")

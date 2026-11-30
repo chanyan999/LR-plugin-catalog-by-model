@@ -26,11 +26,25 @@ struct UnifiedStrings {
     let faceDelFS: String
     let faceCfg: String
     // Tagger tab
+    let tagSelectAll: String
+    let tagColorHdr: String
+    let tagItemNoFace: String
+    let tagItemEyes: String
+    let tagItemNotLook: String
+    let tagItemSimilar: String
+    let tagEyeLbl: String
     let tagSimLbl: String
-    let tagSimHint: String
+    let tagGazeYawLbl: String
+    let tagGazePitchLbl: String
+    let tagGazePupilXLbl: String
+    let tagGazePupilYLbl: String
+    let tagGazeComboYawLbl: String
+    let tagGazeComboXLbl: String
+    let tagGazeSubjectChk: String
+    let tagRunHint: String
     let tagAll: String
-    let tagSimOnly: String
     let tagCfg: String
+    let colorLabels: [String]
 }
 
 func stringsForLang(_ lang: String) -> UnifiedStrings {
@@ -57,11 +71,25 @@ func stringsForLang(_ lang: String) -> UnifiedStrings {
             faceDelLR: "🗑️ 从 LR 目录移除 (保留硬盘原档)",
             faceDelFS: "🔥 删除硬盘文件 (移至废纸篓 + 移出 LR)",
             faceCfg: "⚙️ AI 人物识别模型设定...",
-            tagSimLbl: "相似度门槛：",
-            tagSimHint: "（默认 0.90；越高越严格，实时保存）",
-            tagAll: "✨ 全自动分析标签 + 相似分组",
-            tagSimOnly: "⚡ 仅执行图片相似度分组 (极速模式)",
-            tagCfg: "⚙️ 相似度门槛详细设定..."
+            tagSelectAll: "全选所有分析项目",
+            tagColorHdr: "标签颜色",
+            tagItemNoFace: "并没有五官 (无人脸)",
+            tagItemEyes: "已合起双眼 (闭眼/眨眼)",
+            tagItemNotLook: "并没有望向我 (+Group)",
+            tagItemSimilar: "相似连拍 (+相似分组)",
+            tagEyeLbl: "闭眼 ≥",
+            tagSimLbl: "相似度",
+            tagGazeYawLbl: "转头 Yaw",
+            tagGazePitchLbl: "俯仰 Pitch",
+            tagGazePupilXLbl: "眼珠左右",
+            tagGazePupilYLbl: "眼珠上下",
+            tagGazeComboYawLbl: "复合转头",
+            tagGazeComboXLbl: "复合眼珠",
+            tagGazeSubjectChk: "只判定主要人物（忽略背景小脸路人）",
+            tagRunHint: "（未勾选项目会自动跳过；颜色与参数实时保存）",
+            tagAll: "✨ 执行 AI 全自动分析 (依勾选项目)",
+            tagCfg: "⚙️ 选片项目、颜色与参数详细设定...",
+            colorLabels: ["🔴 红色", "🟡 黄色", "🟢 绿色", "🔵 蓝色", "🟣 紫色", "⚪ 不标色"]
         )
     case "en-US":
         return UnifiedStrings(
@@ -85,11 +113,25 @@ func stringsForLang(_ lang: String) -> UnifiedStrings {
             faceDelLR: "🗑️ Remove from Lightroom Catalog",
             faceDelFS: "🔥 Delete File on Disk (Move to Trash)",
             faceCfg: "⚙️ Face AI Model Settings...",
-            tagSimLbl: "Similarity ≥",
-            tagSimHint: "(Default 0.90; higher = stricter, auto-saved)",
-            tagAll: "✨ Auto-Tag + Similarity Grouping",
-            tagSimOnly: "⚡ Similarity Grouping Only (Fast)",
-            tagCfg: "⚙️ Similarity Threshold Settings..."
+            tagSelectAll: "Select All Checks",
+            tagColorHdr: "Label Color",
+            tagItemNoFace: "No Face / Features",
+            tagItemEyes: "Eyes Closed / Blinking",
+            tagItemNotLook: "Not Looking (+Group)",
+            tagItemSimilar: "Similar Shots (+Group)",
+            tagEyeLbl: "Blink ≥",
+            tagSimLbl: "Sim ≥",
+            tagGazeYawLbl: "Yaw ≥",
+            tagGazePitchLbl: "Pitch ≥",
+            tagGazePupilXLbl: "Pupil X ≥",
+            tagGazePupilYLbl: "Pupil Y ≥",
+            tagGazeComboYawLbl: "Combo Y",
+            tagGazeComboXLbl: "Combo X",
+            tagGazeSubjectChk: "Main Subject Only (ignore small bg faces)",
+            tagRunHint: "(Unchecked checks are skipped; changes auto-save)",
+            tagAll: "✨ Run AI Auto-Culling (Checked Items)",
+            tagCfg: "⚙️ Detailed Culling Rules & Colors...",
+            colorLabels: ["🔴 Red", "🟡 Yellow", "🟢 Green", "🔵 Blue", "🟣 Purple", "⚪ None"]
         )
     case "ja":
         return UnifiedStrings(
@@ -113,11 +155,25 @@ func stringsForLang(_ lang: String) -> UnifiedStrings {
             faceDelLR: "🗑️ LR カタログから削除 (ファイル保持)",
             faceDelFS: "🔥 ディスクから削除 (ゴミ箱へ移動 + LR除外)",
             faceCfg: "⚙️ 人物認識 AI モデル設定...",
-            tagSimLbl: "類似度 ≥",
-            tagSimHint: "（初期値 0.90、高いほど厳密・即時保存）",
-            tagAll: "✨ AI 自動タグ付け + 類似グルーピング",
-            tagSimOnly: "⚡ 類似写真のみグルーピング (高速)",
-            tagCfg: "⚙️ 類似度しきい値詳細設定..."
+            tagSelectAll: "すべての項目を選択",
+            tagColorHdr: "ラベル色",
+            tagItemNoFace: "顔・目鼻立ちなし",
+            tagItemEyes: "目を閉じている (まばたき)",
+            tagItemNotLook: "カメラ目線以外 (+Group)",
+            tagItemSimilar: "類似写真 (+類似グループ)",
+            tagEyeLbl: "閉眼 ≥",
+            tagSimLbl: "類似度",
+            tagGazeYawLbl: "横向きYaw",
+            tagGazePitchLbl: "上下Pitch",
+            tagGazePupilXLbl: "瞳の横ずれ",
+            tagGazePupilYLbl: "瞳の縦ずれ",
+            tagGazeComboYawLbl: "複合横向き",
+            tagGazeComboXLbl: "複合瞳X",
+            tagGazeSubjectChk: "主要人物のみ判定（背景の小さな顔を除外）",
+            tagRunHint: "（未チェック項目は高速スキップ・変更は即時保存）",
+            tagAll: "✨ AI 自動セレクトを実行 (チェック項目)",
+            tagCfg: "⚙️ セレクト項目・色・しきい値詳細設定...",
+            colorLabels: ["🔴 赤", "🟡 黄", "🟢 緑", "🔵 青", "🟣 紫", "⚪ なし"]
         )
     default:
         return UnifiedStrings(
@@ -141,11 +197,25 @@ func stringsForLang(_ lang: String) -> UnifiedStrings {
             faceDelLR: "🗑️ 從 LR 編目移除 (刪除在 LR)",
             faceDelFS: "🔥 刪除硬碟檔案 (移至垃圾桶 + 移出 LR)",
             faceCfg: "⚙️ AI 人物辨識模型設定...",
-            tagSimLbl: "相似度門檻：",
-            tagSimHint: "（預設 0.90；越高越嚴格，拉動即時儲存）",
-            tagAll: "✨ 全自動分析標籤 + 相似分組",
-            tagSimOnly: "⚡ 僅執行圖片相似度分組 (極速模式)",
-            tagCfg: "⚙️ 相似度門檻詳細設定..."
+            tagSelectAll: "全選所有分析項目",
+            tagColorHdr: "標籤顏色",
+            tagItemNoFace: "並沒有五官 (無人臉)",
+            tagItemEyes: "已合起雙眼 (閉眼/眨眼)",
+            tagItemNotLook: "並沒有望向我 (+Group)",
+            tagItemSimilar: "相似連拍 (+相似分組)",
+            tagEyeLbl: "閉眼 ≥",
+            tagSimLbl: "相似度",
+            tagGazeYawLbl: "轉頭 Yaw",
+            tagGazePitchLbl: "俯仰 Pitch",
+            tagGazePupilXLbl: "眼珠左右",
+            tagGazePupilYLbl: "眼珠上下",
+            tagGazeComboYawLbl: "複合轉頭",
+            tagGazeComboXLbl: "複合眼珠",
+            tagGazeSubjectChk: "只判定主要人物（忽略背景小臉路人）",
+            tagRunHint: "（未勾選項目自動跳過；顏色與參數即時儲存）",
+            tagAll: "✨ 執行 AI 全自動分析 (依勾選項目)",
+            tagCfg: "⚙️ 選片項目、顏色與參數詳細設定...",
+            colorLabels: ["🔴 紅色", "🟡 黃色", "🟢 綠色", "🔵 藍色", "🟣 紫色", "⚪ 不標色"]
         )
     }
 }
@@ -175,18 +245,59 @@ func writeAtomic(_ text: String, to path: String) {
     }
 }
 
-func readConfigValues() -> (sharpOn: Bool, sharpThresh: Int, simThresh: Double) {
+let colorCodes = ["red", "yellow", "green", "blue", "purple", "none"]
+
+struct PanelConfig {
+    var sharpOn: Bool = false
+    var sharpThresh: Int = 45
+    var simThresh: Double = 0.90
+    var eyeClosedPct: Int = 60
+    var enableNoFace: Bool = true
+    var enableEyesClosed: Bool = true
+    var enableNotLooking: Bool = true
+    var enableSimilar: Bool = true
+    var colorNoFace: String = "red"
+    var colorEyesClosed: String = "yellow"
+    var colorNotLooking: String = "blue"
+    var colorSimilar: String = "purple"
+    var gazeMaxYaw: Double = 60.0
+    var gazeMaxPitch: Double = 30.0
+    var gazeMaxPupilX: Double = 16.5
+    var gazeMaxPupilY: Double = 24.0
+    var gazeComboYaw: Double = 44.0
+    var gazeComboPupilX: Double = 13.5
+    var gazeSubjectOnly: Bool = false
+}
+
+func readConfigValues() -> PanelConfig {
+    var c = PanelConfig()
     guard !configPath.isEmpty,
           let data = FileManager.default.contents(atPath: configPath),
           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-        return (false, 45, 0.90)
+        return c
     }
     let fg = obj["face_grouper"] as? [String: Any]
     let at = obj["auto_tagger"] as? [String: Any]
-    let sharpOn = (fg?["sharpness_filter_enabled"] as? Bool) ?? false
-    let sharpThresh = max(0, min(100, (fg?["face_sharpness_threshold"] as? NSNumber)?.intValue ?? 45))
-    let simThresh = max(0.70, min(0.99, (at?["similarity_threshold"] as? NSNumber)?.doubleValue ?? 0.90))
-    return (sharpOn, sharpThresh, simThresh)
+    c.sharpOn = (fg?["sharpness_filter_enabled"] as? Bool) ?? false
+    c.sharpThresh = max(0, min(100, (fg?["face_sharpness_threshold"] as? NSNumber)?.intValue ?? 45))
+    c.simThresh = max(0.70, min(0.99, (at?["similarity_threshold"] as? NSNumber)?.doubleValue ?? 0.90))
+    c.eyeClosedPct = max(20, min(95, (at?["eye_closed_percent"] as? NSNumber)?.intValue ?? 60))
+    c.enableNoFace = (at?["enable_no_face"] as? Bool) ?? true
+    c.enableEyesClosed = (at?["enable_eyes_closed"] as? Bool) ?? true
+    c.enableNotLooking = (at?["enable_not_looking"] as? Bool) ?? true
+    c.enableSimilar = (at?["enable_similar"] as? Bool) ?? true
+    if let s = at?["color_no_face"] as? String, colorCodes.contains(s) { c.colorNoFace = s }
+    if let s = at?["color_eyes_closed"] as? String, colorCodes.contains(s) { c.colorEyesClosed = s }
+    if let s = at?["color_not_looking"] as? String, colorCodes.contains(s) { c.colorNotLooking = s }
+    if let s = at?["color_similar"] as? String, colorCodes.contains(s) { c.colorSimilar = s }
+    c.gazeMaxYaw = max(15.0, min(85.0, (at?["gaze_max_yaw"] as? NSNumber)?.doubleValue ?? 60.0))
+    c.gazeMaxPitch = max(10.0, min(60.0, (at?["gaze_max_pitch"] as? NSNumber)?.doubleValue ?? 30.0))
+    c.gazeMaxPupilX = max(5.0, min(35.0, (at?["gaze_max_pupil_x"] as? NSNumber)?.doubleValue ?? 16.5))
+    c.gazeMaxPupilY = max(8.0, min(45.0, (at?["gaze_max_pupil_y"] as? NSNumber)?.doubleValue ?? 24.0))
+    c.gazeComboYaw = max(15.0, min(75.0, (at?["gaze_combo_yaw"] as? NSNumber)?.doubleValue ?? 44.0))
+    c.gazeComboPupilX = max(5.0, min(30.0, (at?["gaze_combo_pupil_x"] as? NSNumber)?.doubleValue ?? 13.5))
+    c.gazeSubjectOnly = (at?["gaze_subject_only"] as? Bool) ?? false
+    return c
 }
 
 func updateConfig(_ mutator: (inout [String: Any]) -> Void) {
@@ -218,8 +329,32 @@ class UnifiedPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var sharpValueLabel: NSTextField!
 
     // Tagger tab live controls
+    var chkTagAll: NSButton!
+    var chkNoFace: NSButton!
+    var chkEyesClosed: NSButton!
+    var chkNotLooking: NSButton!
+    var chkSimilar: NSButton!
+    var popNoFace: NSPopUpButton!
+    var popEyesClosed: NSPopUpButton!
+    var popNotLooking: NSPopUpButton!
+    var popSimilar: NSPopUpButton!
     var simSlider: NSSlider!
     var simValueLabel: NSTextField!
+    var eyeSlider: NSSlider!
+    var eyeValueLabel: NSTextField!
+    var gazeYawSlider: NSSlider!
+    var gazeYawVal: NSTextField!
+    var gazePitchSlider: NSSlider!
+    var gazePitchVal: NSTextField!
+    var gazePupilXSlider: NSSlider!
+    var gazePupilXVal: NSTextField!
+    var gazePupilYSlider: NSSlider!
+    var gazePupilYVal: NSTextField!
+    var gazeComboYawSlider: NSSlider!
+    var gazeComboYawVal: NSTextField!
+    var gazeComboXSlider: NSSlider!
+    var gazeComboXVal: NSTextField!
+    var chkGazeSubject: NSButton!
 
     var actionButtons: [NSButton] = []
     var isBusy: Bool = false
@@ -229,7 +364,7 @@ class UnifiedPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     let defaultsKeyPin = "AntigravityUnifiedPanelAlwaysOnTop"
     let defaultsKeyTab = "AntigravityUnifiedPanelLastTab"
-    let frameAutosaveName = "AntigravityUnifiedPanelFrameV1"
+    let frameAutosaveName = "AntigravityUnifiedPanelFrameV3"
 
     func isLightroomApp(_ app: NSRunningApplication) -> Bool {
         if app.processIdentifier == ProcessInfo.processInfo.processIdentifier {
@@ -280,8 +415,8 @@ class UnifiedPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         wsNC.addObserver(self, selector: #selector(onWorkspaceFocusChanged(_:)), name: NSWorkspace.didHideApplicationNotification, object: nil)
         wsNC.addObserver(self, selector: #selector(onWorkspaceFocusChanged(_:)), name: NSWorkspace.didUnhideApplicationNotification, object: nil)
 
-        let width: CGFloat = 332
-        let height: CGFloat = 414
+        let width: CGFloat = 354
+        let height: CGFloat = 592
 
         let style: NSWindow.StyleMask = [.titled, .closable, .utilityWindow, .nonactivatingPanel]
         panel = NSPanel(
@@ -482,43 +617,168 @@ class UnifiedPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let tagView = NSView(frame: NSRect(x: 0, y: 0, width: width, height: tabH))
         tagItem.view = tagView
 
+        func makeColorPopup(frame: NSRect, selectedCode: String) -> NSPopUpButton {
+            let pop = NSPopUpButton(frame: frame, pullsDown: false)
+            pop.controlSize = .small
+            pop.font = NSFont.systemFont(ofSize: 11)
+            pop.addItems(withTitles: L.colorLabels)
+            let idx = colorCodes.firstIndex(of: selectedCode) ?? 0
+            pop.selectItem(at: idx)
+            pop.target = self
+            pop.action = #selector(onTaggerOptionsChanged)
+            return pop
+        }
+
+        // Row 0: Select All + Label Color header
+        chkTagAll = NSButton(checkboxWithTitle: L.tagSelectAll, target: self, action: #selector(onToggleTagSelectAll))
+        chkTagAll.allowsMixedState = true
+        chkTagAll.frame = NSRect(x: 14, y: tabH - 22, width: 204, height: 18)
+        chkTagAll.font = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+        tagView.addSubview(chkTagAll)
+
+        let colorHdr = NSTextField(labelWithString: L.tagColorHdr)
+        colorHdr.frame = NSRect(x: width - 116, y: tabH - 21, width: 102, height: 16)
+        colorHdr.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
+        colorHdr.alignment = .center
+        colorHdr.textColor = NSColor(calibratedWhite: 0.65, alpha: 1.0)
+        tagView.addSubview(colorHdr)
+
+        let hdrSep = NSBox(frame: NSRect(x: 14, y: tabH - 28, width: width - 28, height: 1))
+        hdrSep.boxType = .separator
+        tagView.addSubview(hdrSep)
+
+        // Row 1: No Face
+        chkNoFace = NSButton(checkboxWithTitle: L.tagItemNoFace, target: self, action: #selector(onTaggerOptionsChanged))
+        chkNoFace.frame = NSRect(x: 14, y: tabH - 54, width: 208, height: 20)
+        chkNoFace.font = NSFont.systemFont(ofSize: 11.5)
+        chkNoFace.state = cfgVals.enableNoFace ? .on : .off
+        tagView.addSubview(chkNoFace)
+
+        popNoFace = makeColorPopup(frame: NSRect(x: width - 116, y: tabH - 55, width: 102, height: 22), selectedCode: cfgVals.colorNoFace)
+        tagView.addSubview(popNoFace)
+
+        // Row 2: Eyes Closed + Eye Slider
+        chkEyesClosed = NSButton(checkboxWithTitle: L.tagItemEyes, target: self, action: #selector(onTaggerOptionsChanged))
+        chkEyesClosed.frame = NSRect(x: 14, y: tabH - 82, width: 208, height: 20)
+        chkEyesClosed.font = NSFont.systemFont(ofSize: 11.5)
+        chkEyesClosed.state = cfgVals.enableEyesClosed ? .on : .off
+        tagView.addSubview(chkEyesClosed)
+
+        popEyesClosed = makeColorPopup(frame: NSRect(x: width - 116, y: tabH - 83, width: 102, height: 22), selectedCode: cfgVals.colorEyesClosed)
+        tagView.addSubview(popEyesClosed)
+
+        let eyeLbl = NSTextField(labelWithString: L.tagEyeLbl)
+        eyeLbl.frame = NSRect(x: 28, y: tabH - 104, width: 52, height: 16)
+        eyeLbl.font = NSFont.systemFont(ofSize: 10.5)
+        eyeLbl.textColor = NSColor(calibratedWhite: 0.72, alpha: 1.0)
+        tagView.addSubview(eyeLbl)
+
+        eyeSlider = NSSlider(value: Double(cfgVals.eyeClosedPct), minValue: 20, maxValue: 95, target: self, action: #selector(onEyeClosedChanged))
+        eyeSlider.frame = NSRect(x: 80, y: tabH - 106, width: width - 134, height: 20)
+        eyeSlider.controlSize = .small
+        eyeSlider.isContinuous = true
+        tagView.addSubview(eyeSlider)
+
+        eyeValueLabel = NSTextField(labelWithString: "\(cfgVals.eyeClosedPct)%")
+        eyeValueLabel.frame = NSRect(x: width - 52, y: tabH - 104, width: 38, height: 16)
+        eyeValueLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        eyeValueLabel.alignment = .right
+        eyeValueLabel.textColor = NSColor.systemYellow
+        tagView.addSubview(eyeValueLabel)
+
+        // Row 3: Not Looking (+Group) + all Gaze parameters
+        chkNotLooking = NSButton(checkboxWithTitle: L.tagItemNotLook, target: self, action: #selector(onTaggerOptionsChanged))
+        chkNotLooking.frame = NSRect(x: 14, y: tabH - 134, width: 214, height: 20)
+        chkNotLooking.font = NSFont.systemFont(ofSize: 11.5)
+        chkNotLooking.state = cfgVals.enableNotLooking ? .on : .off
+        tagView.addSubview(chkNotLooking)
+
+        popNotLooking = makeColorPopup(frame: NSRect(x: width - 116, y: tabH - 135, width: 102, height: 22), selectedCode: cfgVals.colorNotLooking)
+        tagView.addSubview(popNotLooking)
+
+        func addGazeRow(y: CGFloat, title: String, value: Double, minV: Double, maxV: Double, text: String) -> (NSSlider, NSTextField) {
+            let lbl = NSTextField(labelWithString: title)
+            lbl.frame = NSRect(x: 26, y: y, width: 62, height: 16)
+            lbl.font = NSFont.systemFont(ofSize: 10.5)
+            lbl.textColor = NSColor(calibratedWhite: 0.72, alpha: 1.0)
+            tagView.addSubview(lbl)
+
+            let sld = NSSlider(value: value, minValue: minV, maxValue: maxV, target: self, action: #selector(onGazeParamsChanged))
+            sld.frame = NSRect(x: 88, y: y - 2, width: width - 144, height: 20)
+            sld.controlSize = .small
+            sld.isContinuous = true
+            tagView.addSubview(sld)
+
+            let valLbl = NSTextField(labelWithString: text)
+            valLbl.frame = NSRect(x: width - 54, y: y, width: 40, height: 16)
+            valLbl.font = NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold)
+            valLbl.alignment = .right
+            valLbl.textColor = NSColor.systemCyan
+            tagView.addSubview(valLbl)
+            return (sld, valLbl)
+        }
+
+        (gazeYawSlider, gazeYawVal) = addGazeRow(y: tabH - 154, title: L.tagGazeYawLbl, value: cfgVals.gazeMaxYaw, minV: 15, maxV: 85, text: "\(Int(round(cfgVals.gazeMaxYaw)))°")
+        (gazePitchSlider, gazePitchVal) = addGazeRow(y: tabH - 174, title: L.tagGazePitchLbl, value: cfgVals.gazeMaxPitch, minV: 10, maxV: 60, text: "\(Int(round(cfgVals.gazeMaxPitch)))°")
+        (gazePupilXSlider, gazePupilXVal) = addGazeRow(y: tabH - 194, title: L.tagGazePupilXLbl, value: cfgVals.gazeMaxPupilX, minV: 5.0, maxV: 35.0, text: String(format: "%.1f%%", cfgVals.gazeMaxPupilX))
+        (gazePupilYSlider, gazePupilYVal) = addGazeRow(y: tabH - 214, title: L.tagGazePupilYLbl, value: cfgVals.gazeMaxPupilY, minV: 8.0, maxV: 45.0, text: String(format: "%.1f%%", cfgVals.gazeMaxPupilY))
+        (gazeComboYawSlider, gazeComboYawVal) = addGazeRow(y: tabH - 234, title: L.tagGazeComboYawLbl, value: cfgVals.gazeComboYaw, minV: 15, maxV: 75, text: "\(Int(round(cfgVals.gazeComboYaw)))°")
+        (gazeComboXSlider, gazeComboXVal) = addGazeRow(y: tabH - 254, title: L.tagGazeComboXLbl, value: cfgVals.gazeComboPupilX, minV: 5.0, maxV: 30.0, text: String(format: "%.1f%%", cfgVals.gazeComboPupilX))
+
+        chkGazeSubject = NSButton(checkboxWithTitle: L.tagGazeSubjectChk, target: self, action: #selector(onGazeParamsChanged))
+        chkGazeSubject.frame = NSRect(x: 26, y: tabH - 276, width: width - 40, height: 18)
+        chkGazeSubject.controlSize = .small
+        chkGazeSubject.font = NSFont.systemFont(ofSize: 10.5)
+        chkGazeSubject.state = cfgVals.gazeSubjectOnly ? .on : .off
+        tagView.addSubview(chkGazeSubject)
+
+        // Row 4: Similar (+Group) + Similarity Slider
+        chkSimilar = NSButton(checkboxWithTitle: L.tagItemSimilar, target: self, action: #selector(onTaggerOptionsChanged))
+        chkSimilar.frame = NSRect(x: 14, y: tabH - 304, width: 214, height: 20)
+        chkSimilar.font = NSFont.systemFont(ofSize: 11.5)
+        chkSimilar.state = cfgVals.enableSimilar ? .on : .off
+        tagView.addSubview(chkSimilar)
+
+        popSimilar = makeColorPopup(frame: NSRect(x: width - 116, y: tabH - 305, width: 102, height: 22), selectedCode: cfgVals.colorSimilar)
+        tagView.addSubview(popSimilar)
+
         let simLbl = NSTextField(labelWithString: L.tagSimLbl)
-        simLbl.frame = NSRect(x: 14, y: tabH - 30, width: 82, height: 18)
-        simLbl.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
-        simLbl.textColor = NSColor(calibratedWhite: 0.82, alpha: 1.0)
+        simLbl.frame = NSRect(x: 26, y: tabH - 326, width: 62, height: 16)
+        simLbl.font = NSFont.systemFont(ofSize: 10.5)
+        simLbl.textColor = NSColor(calibratedWhite: 0.72, alpha: 1.0)
         tagView.addSubview(simLbl)
 
         simSlider = NSSlider(value: cfgVals.simThresh, minValue: 0.70, maxValue: 0.99, target: self, action: #selector(onSimChanged))
-        simSlider.frame = NSRect(x: 96, y: tabH - 32, width: width - 150, height: 22)
+        simSlider.frame = NSRect(x: 88, y: tabH - 328, width: width - 144, height: 20)
+        simSlider.controlSize = .small
         simSlider.isContinuous = true
         tagView.addSubview(simSlider)
 
         simValueLabel = NSTextField(labelWithString: String(format: "%.2f", cfgVals.simThresh))
-        simValueLabel.frame = NSRect(x: width - 50, y: tabH - 30, width: 38, height: 18)
-        simValueLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11.5, weight: .semibold)
+        simValueLabel.frame = NSRect(x: width - 54, y: tabH - 326, width: 40, height: 16)
+        simValueLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
         simValueLabel.alignment = .right
         simValueLabel.textColor = NSColor.controlAccentColor
         tagView.addSubview(simValueLabel)
 
-        let simHint = NSTextField(labelWithString: L.tagSimHint)
-        simHint.frame = NSRect(x: 14, y: tabH - 52, width: width - 28, height: 16)
-        simHint.font = NSFont.systemFont(ofSize: 10.5)
-        simHint.textColor = NSColor(calibratedWhite: 0.62, alpha: 1.0)
-        tagView.addSubview(simHint)
+        let tagMidSep = NSBox(frame: NSRect(x: 14, y: tabH - 338, width: width - 28, height: 1))
+        tagMidSep.boxType = .separator
+        tagView.addSubview(tagMidSep)
 
         let btnTagAll = NSButton(title: L.tagAll, target: self, action: #selector(onTagAll))
         btnTagAll.bezelStyle = .rounded
         btnTagAll.controlSize = .large
         btnTagAll.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
-        btnTagAll.frame = NSRect(x: 14, y: tabH - 96, width: width - 28, height: 36)
+        btnTagAll.frame = NSRect(x: 14, y: tabH - 380, width: width - 28, height: 34)
         if #available(macOS 11.0, *) { btnTagAll.bezelColor = NSColor.controlAccentColor }
         tagView.addSubview(btnTagAll)
 
-        let btnTagSim = NSButton(title: L.tagSimOnly, target: self, action: #selector(onTagSim))
-        btnTagSim.bezelStyle = .rounded
-        btnTagSim.font = NSFont.systemFont(ofSize: 12)
-        btnTagSim.frame = NSRect(x: 14, y: tabH - 136, width: width - 28, height: 32)
-        tagView.addSubview(btnTagSim)
+        let runHint = NSTextField(labelWithString: L.tagRunHint)
+        runHint.frame = NSRect(x: 14, y: tabH - 400, width: width - 28, height: 16)
+        runHint.font = NSFont.systemFont(ofSize: 10.5)
+        runHint.alignment = .center
+        runHint.textColor = NSColor(calibratedWhite: 0.62, alpha: 1.0)
+        tagView.addSubview(runHint)
 
         let tagSep = NSBox(frame: NSRect(x: 14, y: 48, width: width - 28, height: 1))
         tagSep.boxType = .separator
@@ -531,10 +791,12 @@ class UnifiedPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         tagView.addSubview(btnTagCfg)
         tabView.addTabViewItem(tagItem)
 
+        syncTaggerControlStates()
+
         actionButtons = [
             btnSkinCur, btnSkinSel, btnSkinClr, btnSkinCfg,
             btnFaceRun, btnFaceDelGroup, btnFaceDelLR, btnFaceDelFS, btnFaceCfg,
-            btnTagAll, btnTagSim, btnTagCfg
+            btnTagAll, btnTagCfg
         ]
 
         // Select initial tab (CLI override or saved last tab)
@@ -635,12 +897,129 @@ class UnifiedPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    func selectedColorCode(_ pop: NSPopUpButton, fallback: String) -> String {
+        let idx = pop.indexOfSelectedItem
+        if idx >= 0 && idx < colorCodes.count { return colorCodes[idx] }
+        return fallback
+    }
+
+    func syncTaggerControlStates() {
+        let nf = (chkNoFace.state == .on)
+        let ec = (chkEyesClosed.state == .on)
+        let nl = (chkNotLooking.state == .on)
+        let sm = (chkSimilar.state == .on)
+
+        popNoFace.isEnabled = nf
+        popEyesClosed.isEnabled = ec
+        eyeSlider.isEnabled = ec
+        eyeValueLabel.textColor = ec ? NSColor.systemYellow : NSColor(calibratedWhite: 0.45, alpha: 1.0)
+        popNotLooking.isEnabled = nl
+        let gazeColor = nl ? NSColor.systemCyan : NSColor(calibratedWhite: 0.45, alpha: 1.0)
+        for s in [gazeYawSlider, gazePitchSlider, gazePupilXSlider, gazePupilYSlider, gazeComboYawSlider, gazeComboXSlider] {
+            s?.isEnabled = nl
+        }
+        for l in [gazeYawVal, gazePitchVal, gazePupilXVal, gazePupilYVal, gazeComboYawVal, gazeComboXVal] {
+            l?.textColor = gazeColor
+        }
+        chkGazeSubject.isEnabled = nl
+        popSimilar.isEnabled = sm
+        simSlider.isEnabled = sm
+        simValueLabel.textColor = sm ? NSColor.controlAccentColor : NSColor(calibratedWhite: 0.45, alpha: 1.0)
+
+        let countOn = [nf, ec, nl, sm].filter { $0 }.count
+        if countOn == 4 {
+            chkTagAll.state = .on
+        } else if countOn == 0 {
+            chkTagAll.state = .off
+        } else {
+            chkTagAll.state = .mixed
+        }
+    }
+
+    func saveTaggerOptionsToConfig() {
+        let nf = (chkNoFace.state == .on)
+        let ec = (chkEyesClosed.state == .on)
+        let nl = (chkNotLooking.state == .on)
+        let sm = (chkSimilar.state == .on)
+        let cNF = selectedColorCode(popNoFace, fallback: "red")
+        let cEC = selectedColorCode(popEyesClosed, fallback: "yellow")
+        let cNL = selectedColorCode(popNotLooking, fallback: "blue")
+        let cSM = selectedColorCode(popSimilar, fallback: "purple")
+        updateConfig { obj in
+            var at = (obj["auto_tagger"] as? [String: Any]) ?? [:]
+            at["enable_no_face"] = nf
+            at["enable_eyes_closed"] = ec
+            at["enable_not_looking"] = nl
+            at["enable_similar"] = sm
+            at["color_no_face"] = cNF
+            at["color_eyes_closed"] = cEC
+            at["color_not_looking"] = cNL
+            at["color_similar"] = cSM
+            obj["auto_tagger"] = at
+        }
+    }
+
+    @objc func onToggleTagSelectAll() {
+        let allCurrentlyOn = (chkNoFace.state == .on && chkEyesClosed.state == .on && chkNotLooking.state == .on && chkSimilar.state == .on)
+        let nextState: NSControl.StateValue = allCurrentlyOn ? .off : .on
+        chkNoFace.state = nextState
+        chkEyesClosed.state = nextState
+        chkNotLooking.state = nextState
+        chkSimilar.state = nextState
+        syncTaggerControlStates()
+        saveTaggerOptionsToConfig()
+    }
+
+    @objc func onTaggerOptionsChanged() {
+        syncTaggerControlStates()
+        saveTaggerOptionsToConfig()
+    }
+
     @objc func onSimChanged() {
         let val = (simSlider.doubleValue * 100.0).rounded() / 100.0
         simValueLabel.stringValue = String(format: "%.2f", val)
         updateConfig { obj in
             var at = (obj["auto_tagger"] as? [String: Any]) ?? [:]
             at["similarity_threshold"] = val
+            obj["auto_tagger"] = at
+        }
+    }
+
+    @objc func onEyeClosedChanged() {
+        let val = max(20, min(95, Int(round(eyeSlider.doubleValue))))
+        eyeValueLabel.stringValue = "\(val)%"
+        updateConfig { obj in
+            var at = (obj["auto_tagger"] as? [String: Any]) ?? [:]
+            at["eye_closed_percent"] = val
+            obj["auto_tagger"] = at
+        }
+    }
+
+    @objc func onGazeParamsChanged() {
+        let yaw = max(15.0, min(85.0, round(gazeYawSlider.doubleValue)))
+        let pitch = max(10.0, min(60.0, round(gazePitchSlider.doubleValue)))
+        let px = max(5.0, min(35.0, (gazePupilXSlider.doubleValue * 2.0).rounded() / 2.0))
+        let py = max(8.0, min(45.0, (gazePupilYSlider.doubleValue * 2.0).rounded() / 2.0))
+        let cyaw = max(15.0, min(75.0, round(gazeComboYawSlider.doubleValue)))
+        let cpx = max(5.0, min(30.0, (gazeComboXSlider.doubleValue * 2.0).rounded() / 2.0))
+        let subj = (chkGazeSubject.state == .on)
+
+        gazeYawVal.stringValue = "\(Int(yaw))°"
+        gazePitchVal.stringValue = "\(Int(pitch))°"
+        gazePupilXVal.stringValue = String(format: "%.1f%%", px)
+        gazePupilYVal.stringValue = String(format: "%.1f%%", py)
+        gazeComboYawVal.stringValue = "\(Int(cyaw))°"
+        gazeComboXVal.stringValue = String(format: "%.1f%%", cpx)
+
+        updateConfig { obj in
+            var at = (obj["auto_tagger"] as? [String: Any]) ?? [:]
+            at["gaze_max_yaw"] = Int(yaw)
+            at["gaze_max_pitch"] = Int(pitch)
+            at["gaze_max_pupil_x"] = px
+            at["gaze_max_pupil_y"] = py
+            at["gaze_combo_yaw"] = Int(cyaw)
+            at["gaze_combo_pupil_x"] = cpx
+            at["gaze_subject_only"] = subj
             obj["auto_tagger"] = at
         }
     }
@@ -653,8 +1032,37 @@ class UnifiedPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         sharpValueLabel.stringValue = "\(v.sharpThresh)"
         sharpValueLabel.textColor = v.sharpOn ? NSColor.controlAccentColor : NSColor(calibratedWhite: 0.55, alpha: 1.0)
 
+        chkNoFace.state = v.enableNoFace ? .on : .off
+        chkEyesClosed.state = v.enableEyesClosed ? .on : .off
+        chkNotLooking.state = v.enableNotLooking ? .on : .off
+        chkSimilar.state = v.enableSimilar ? .on : .off
+
+        popNoFace.selectItem(at: colorCodes.firstIndex(of: v.colorNoFace) ?? 0)
+        popEyesClosed.selectItem(at: colorCodes.firstIndex(of: v.colorEyesClosed) ?? 1)
+        popNotLooking.selectItem(at: colorCodes.firstIndex(of: v.colorNotLooking) ?? 3)
+        popSimilar.selectItem(at: colorCodes.firstIndex(of: v.colorSimilar) ?? 4)
+
         simSlider.doubleValue = v.simThresh
         simValueLabel.stringValue = String(format: "%.2f", v.simThresh)
+
+        eyeSlider.doubleValue = Double(v.eyeClosedPct)
+        eyeValueLabel.stringValue = "\(v.eyeClosedPct)%"
+
+        gazeYawSlider.doubleValue = v.gazeMaxYaw
+        gazeYawVal.stringValue = "\(Int(round(v.gazeMaxYaw)))°"
+        gazePitchSlider.doubleValue = v.gazeMaxPitch
+        gazePitchVal.stringValue = "\(Int(round(v.gazeMaxPitch)))°"
+        gazePupilXSlider.doubleValue = v.gazeMaxPupilX
+        gazePupilXVal.stringValue = String(format: "%.1f%%", v.gazeMaxPupilX)
+        gazePupilYSlider.doubleValue = v.gazeMaxPupilY
+        gazePupilYVal.stringValue = String(format: "%.1f%%", v.gazeMaxPupilY)
+        gazeComboYawSlider.doubleValue = v.gazeComboYaw
+        gazeComboYawVal.stringValue = "\(Int(round(v.gazeComboYaw)))°"
+        gazeComboXSlider.doubleValue = v.gazeComboPupilX
+        gazeComboXVal.stringValue = String(format: "%.1f%%", v.gazeComboPupilX)
+        chkGazeSubject.state = v.gazeSubjectOnly ? .on : .off
+
+        syncTaggerControlStates()
     }
 
     func setBusyState(_ busy: Bool) {
@@ -691,7 +1099,6 @@ class UnifiedPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func onFaceCfg() { sendCommand("face_settings") }
 
     @objc func onTagAll() { sendCommand("tag_run_all") }
-    @objc func onTagSim() { sendCommand("tag_run_sim") }
     @objc func onTagCfg() { sendCommand("tag_settings") }
 
     @objc func onWorkspaceAppTerminated(_ note: Notification) {
@@ -767,6 +1174,8 @@ class UnifiedPanelDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         pollTimer?.invalidate()
         try? FileManager.default.removeItem(atPath: pidFile)
+        try? FileManager.default.removeItem(atPath: ctrlFile)
+        try? FileManager.default.removeItem(atPath: cmdFile)
         NSApplication.shared.terminate(nil)
     }
 }

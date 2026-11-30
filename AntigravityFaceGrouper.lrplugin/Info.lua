@@ -4,8 +4,6 @@ return {
     LrToolkitIdentifier = 'com.antigravity.facegrouper',
     LrPluginName = 'Antigravity AI 人物自動分組 (A/B/C)',
     LrPluginInfoProvider = 'PluginInfoProvider.lua',
-    LrShutdownPlugin = 'Shutdown.lua',
-    LrShutdownApp = 'Shutdown.lua',
     LrExportMenuItems = {
         {
             title = 'AI 人物辨識自動分組 (A / B / A,B / A,B,C，不刪除照片)',

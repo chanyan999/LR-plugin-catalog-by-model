@@ -13,13 +13,13 @@ CONFIG_PATH = os.path.join(ROOT_DIR, "config.json")
 TRANSLATIONS = {
     "zh-TW": {
         "tagger_name": "Antigravity AI 標籤與相似分組",
-        "tagger_menu_all": "AI 全自動分析標籤 + 相似分組 (不刪除照片)",
+        "tagger_menu_all": "AI 全自動選片分析與分組 (依勾選項目，不刪除照片)",
         "tagger_menu_sim": "圖片相似度自動分組 (僅分組，極速模式)",
         "tagger_menu_panel": "🪟 開啟 Antigravity AI 浮動工具列 (選片分頁)...",
-        "tagger_menu_cfg": "⚙️ 設定相似度門檻 (預設 0.9)...",
-        "tagger_pm_title": "圖片相似度分組門檻設定",
-        "tagger_pm_desc": "可自由調整圖片相似度分群門檻（預設 0.90，範圍 0.70–0.99），儲存後立即生效。",
-        "tagger_pm_btn": "設定相似度門檻...",
+        "tagger_menu_cfg": "⚙️ 設定選片啟用項目、標籤顏色與門檻...",
+        "tagger_pm_title": "全自動選片設定（啟用項目 / 顏色 / 門檻）",
+        "tagger_pm_desc": "可勾選啟用的分析項目（無五官／閉眼／未望向我／相似連拍）、自訂各項標籤顏色與門檻，儲存後立即生效。",
+        "tagger_pm_btn": "設定選片規則與顏色...",
 
         "face_name": "Antigravity AI 人物自動分組 (A/B/C)",
         "face_menu_run": "AI 人物辨識自動分組 (A / B / A,B / A,B,C，不刪除照片)",
@@ -40,13 +40,13 @@ TRANSLATIONS = {
     },
     "zh-CN": {
         "tagger_name": "Antigravity AI 标签与相似分组",
-        "tagger_menu_all": "AI 全自动分析标签 + 相似分组 (不删除照片)",
+        "tagger_menu_all": "AI 全自动选片分析与分组 (依勾选项目，不删除照片)",
         "tagger_menu_sim": "图片相似度自动分组 (仅分组，极速模式)",
         "tagger_menu_panel": "🪟 打开 Antigravity AI 浮动工具栏 (选片标签页)...",
-        "tagger_menu_cfg": "⚙️ 设定相似度阈值 (默认 0.9)...",
-        "tagger_pm_title": "图片相似度分组阈值设定",
-        "tagger_pm_desc": "可自由调节图片相似度分群阈值（默认 0.90，范围 0.70–0.99），保存后立即生效。",
-        "tagger_pm_btn": "设定相似度阈值...",
+        "tagger_menu_cfg": "⚙️ 设定选片启用项目、标签颜色与阈值...",
+        "tagger_pm_title": "全自动选片设定（启用项目 / 颜色 / 阈值）",
+        "tagger_pm_desc": "可勾选启用的分析项目（无五官／闭眼／未望向我／相似连拍）、自定义各项标签颜色与阈值，保存后立即生效。",
+        "tagger_pm_btn": "设定选片规则与颜色...",
 
         "face_name": "Antigravity AI 人物自动分组 (A/B/C)",
         "face_menu_run": "AI 人物识别自动分组 (A / B / A,B / A,B,C，不删除照片)",
@@ -67,13 +67,13 @@ TRANSLATIONS = {
     },
     "en-US": {
         "tagger_name": "Antigravity AI Tagger & Similarity Grouper",
-        "tagger_menu_all": "AI Auto-Tag & Similarity Grouping (Non-Destructive)",
+        "tagger_menu_all": "AI Auto-Culling Analysis & Grouping (Checked Items)",
         "tagger_menu_sim": "Similarity Auto-Grouping Only (Fast Mode)",
         "tagger_menu_panel": "🪟 Open Antigravity AI Floating Toolbar (Culling Tab)...",
-        "tagger_menu_cfg": "⚙️ Similarity Threshold Settings (Default 0.9)...",
-        "tagger_pm_title": "Similarity Grouping Threshold Settings",
-        "tagger_pm_desc": "Adjust the image similarity threshold (default 0.90, range 0.70–0.99). Takes effect immediately.",
-        "tagger_pm_btn": "Similarity Settings...",
+        "tagger_menu_cfg": "⚙️ Culling Checks, Label Colors & Thresholds...",
+        "tagger_pm_title": "Auto-Culling Rules (Checks / Colors / Thresholds)",
+        "tagger_pm_desc": "Toggle individual AI checks (No Face / Blink / Not Looking / Similar), customize label colors, and adjust thresholds.",
+        "tagger_pm_btn": "Culling Settings...",
 
         "face_name": "Antigravity AI Face Grouper (A/B/C)",
         "face_menu_run": "AI Person Clustering (Group A / B / A,B / A,B,C)",
@@ -94,13 +94,13 @@ TRANSLATIONS = {
     },
     "ja": {
         "tagger_name": "Antigravity AI タグ付け & 類似グルーピング",
-        "tagger_menu_all": "AI 自動セレクトタグ付け + 類似グルーピング (写真削除なし)",
+        "tagger_menu_all": "AI 自動セレクト分析 & グルーピング (チェック項目)",
         "tagger_menu_sim": "類似写真のみ自動グルーピング (高速モード)",
         "tagger_menu_panel": "🪟 Antigravity AI フローティングツールバーを開く (セレクトタブ)...",
-        "tagger_menu_cfg": "⚙️ 類似度しきい値設定 (初期値 0.9)...",
-        "tagger_pm_title": "類似度しきい値設定",
-        "tagger_pm_desc": "類似写真のグルーピングしきい値（初期値 0.90、範囲 0.70–0.99）を変更できます。保存後すぐに反映されます。",
-        "tagger_pm_btn": "類似度しきい値を設定...",
+        "tagger_menu_cfg": "⚙️ セレクト項目・ラベル色・しきい値設定...",
+        "tagger_pm_title": "自動セレクト設定（項目 / ラベル色 / しきい値）",
+        "tagger_pm_desc": "有効にする判定項目（顔なし／閉眼／視線外れ／類似）、各ラベル色、しきい値を自由に設定できます。",
+        "tagger_pm_btn": "セレクト設定...",
 
         "face_name": "Antigravity AI 人物別自動グルーピング (A/B/C)",
         "face_menu_run": "AI 人物認識自動グルーピング (A / B / A,B / A,B,C)",
@@ -194,8 +194,6 @@ def main():
     LrToolkitIdentifier = 'com.antigravity.autotagger',
     LrPluginName = '{lua_str(t["tagger_name"])}',
     LrPluginInfoProvider = 'PluginInfoProvider.lua',
-    LrShutdownPlugin = 'Shutdown.lua',
-    LrShutdownApp = 'Shutdown.lua',
     LrExportMenuItems = {{
         {{
             title = '{lua_str(t["tagger_menu_all"])}',
@@ -253,8 +251,6 @@ def main():
     LrToolkitIdentifier = 'com.antigravity.facegrouper',
     LrPluginName = '{lua_str(t["face_name"])}',
     LrPluginInfoProvider = 'PluginInfoProvider.lua',
-    LrShutdownPlugin = 'Shutdown.lua',
-    LrShutdownApp = 'Shutdown.lua',
     LrExportMenuItems = {{
         {{
             title = '{lua_str(t["face_menu_run"])}',
@@ -304,8 +300,6 @@ def main():
     LrToolkitIdentifier = 'com.antigravity.skinretouch',
     LrPluginName = '{lua_str(t["skin_name"])}',
     LrPluginInfoProvider = 'PluginInfoProvider.lua',
-    LrShutdownPlugin = 'Shutdown.lua',
-    LrShutdownApp = 'Shutdown.lua',
     LrExportMenuItems = {{
         {{
             title = '{lua_str(t["skin_menu_run"])}',

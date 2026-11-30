@@ -1136,37 +1136,32 @@ for p in paths {
     }
 }
 
-// Output Lua result table
-var lines: [String] = ["return {"]
+// Output streaming AGY_SKIN_V2 format (avoids Lua 5.1 constant table overflow on 70+ photo batches)
+var outLines: [String] = ["AGY_SKIN_V2"]
 for r in results {
-    lines.append("    {")
-    lines.append("        inputPath = \"\(luaEscape(r.inputPath))\",")
-    if let op = r.outputPath {
-        lines.append("        outputPath = \"\(luaEscape(op))\",")
-    } else {
-        lines.append("        outputPath = nil,")
-    }
-    lines.append("        exifOrientation = \(r.exifOrientation),")
-    lines.append("        faceCount = \(r.faceCount),")
-    lines.append("        blemishCount = \(r.blemishCount),")
-    lines.append("        spots = {")
+    let cleanPath = r.inputPath.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")
+    outLines.append("P\t\(r.exifOrientation)\t\(r.faceCount)\t\(r.blemishCount)\tApple Vision\t\(cleanPath)")
     for sp in r.spots {
-        lines.append(String(format: "            { x = %.6f, y = %.6f, r = %.6f, sx = %.6f, sy = %.6f },", sp.x, sp.y, sp.radius, sp.sx, sp.sy))
+        outLines.append(String(format: "S\t%.6f\t%.6f\t%.6f\t%.6f\t%.6f", sp.x, sp.y, sp.radius, sp.sx, sp.sy))
     }
-    lines.append("        },")
-    lines.append("        skinStrokes = {")
     for st in r.skinStrokes {
-        let ptsLua = st.points.map { String(format: "{ %.6f, %.6f }", $0.0, $0.1) }.joined(separator: ", ")
-        lines.append(String(format: "            { r = %.6f, points = { %@ } },", st.radius, ptsLua))
+        if st.points.isEmpty { continue }
+        let rStr = String(format: "%.6f", st.radius)
+        var idx = 0
+        while idx < st.points.count {
+            let end = min(idx + 150, st.points.count)
+            let chunk = st.points[idx..<end]
+            let ptsStr = chunk.map { String(format: "%.6f %.6f", $0.0, $0.1) }.joined(separator: " ")
+            outLines.append("D\t\(rStr)\t\(ptsStr)")
+            idx = end
+        }
     }
-    lines.append("        },")
-    lines.append("    },")
+    outLines.append("E")
 }
-lines.append("}")
 
 do {
-    try (lines.joined(separator: "\n") + "\n").write(toFile: outLuaFile, atomically: true, encoding: .utf8)
+    try (outLines.joined(separator: "\n") + "\n").write(toFile: outLuaFile, atomically: true, encoding: .utf8)
 } catch {
-    fputs("Failed to write output Lua: \(error)\n", stderr)
+    fputs("Failed to write output file: \(error)\n", stderr)
     exit(1)
 }
