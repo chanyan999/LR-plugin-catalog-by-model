@@ -82,9 +82,10 @@ HF_ENDPOINT=https://hf-mirror.com ./download_models.sh --all
 
 ### 3. `AntigravitySkinRetouch.lrplugin` — Non-Destructive RAW Skin Blemish Removal & Semantic Skin Mask
 - **Dual Semantic Segmentation**: Combines `SegFormer-B2 Clothes` (18 body/clothing classes) + `SegFormer-B5 Face Parsing` (19 facial classes) + Apple Neural Engine Person Segmentation to isolate pure skin while keeping eyes, lashes, eyebrows, lips, bangs/hair, and clothing 100% untouched.
-- **100% Non-Destructive on Original RAW Files** (Light / Medium / Strong / One-click Clear AI Retouch):
+- **Streamlined Menu & 100% Non-Destructive on Original RAW Files** (single `AI Skin Retouch` + `Clear Auto Skin Retouch` + `Model & Strength Settings`):
   - Generates native Lightroom Heal spots (`RetouchAreas` with matched nearby skin donors) + **1 single merged Skin Brush Mask** (Standard 2-tier or Ultra-fine 3-tier adaptive brush).
-  - Re-running with another strength automatically replaces previous AI adjustments while preserving all of your manual edits and color grading.
+  - Settings dialog supports **full Lightroom Classic slider limits** (Mask Amount `0–200%`, Texture / Clarity / Sharpness `-100 to +100`, Luminance Noise `0 to +100`, up to `150` Heal spots & custom blemish threshold), plus one-click Light / Medium / Strong / LR Max presets.
+  - Re-running automatically replaces previous AI adjustments while preserving all of your manual edits and color grading.
 
 ---
 

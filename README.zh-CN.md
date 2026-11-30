@@ -82,9 +82,10 @@ HF_ENDPOINT=https://hf-mirror.com ./download_models.sh --all
 
 ### 3. `AntigravitySkinRetouch.lrplugin` — SegFormer + FaceParsing 无损 RAW 皮肤瑕疵修复
 - **双语义分割模型**：结合 `SegFormer-B2 Clothes`（全身 18 类）＋ `SegFormer-B5 Face Parsing`（脸部 19 类）＋ Apple 人像抠图精准锁定纯皮肤，100% 避开眼睛、睫毛、眉毛、嘴唇、刘海发丝与衣物。
-- **全部模式直接无损应用于原 RAW 文件**（自然轻度 / 标准中度 / 强力修肤 / 一键清除 AI 修肤）：
+- **精简菜单＋无损应用于原 RAW 文件**（单一「AI 皮肤去瑕」＋「一键清除自动修肤」＋「设定模型与强度」）：
   - 原生 Lightroom 污点修复点（`RetouchAreas`）＋ 合并为**单一洁净皮肤蒙版**（支持标准 2 层／极细 3 层自适应画笔）。
-  - 切换强度重跑会自动替换旧的 AI 设置，完整保留你原有的调色与手动修复点。
+  - 设定界面支持调节至 **Lightroom Classic 完整极限**（蒙版总量 `0–200%`、纹理／清晰度／锐度 `-100 ~ +100`、降噪 `0 ~ +100`、最多 `150` 处污点修复点与瑕疵灵敏度），并附「自然轻度 / 标准中度 / 强力修肤 / LR 极限」快速预设。
+  - 重跑会自动替换旧的 AI 设置，完整保留你原有的调色与手动修复点。
 
 ---
 

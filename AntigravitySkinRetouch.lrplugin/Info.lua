@@ -4,27 +4,41 @@ return {
     LrToolkitIdentifier = 'com.antigravity.skinretouch',
     LrPluginName = 'Antigravity AI 皮膚瑕疵修復',
     LrPluginInfoProvider = 'PluginInfoProvider.lua',
-    LrLibraryMenuItems = {
+    LrExportMenuItems = {
         {
-            title = 'Apple AI 皮膚去瑕 [自然輕度] (無損套用至原 RAW)',
-            file = 'RetouchLight.lua',
+            title = 'AI 皮膚去瑕 (無損套用至原 RAW)',
+            file = 'RetouchApply.lua',
         },
         {
-            title = 'Apple AI 皮膚去瑕 [標準中度] (無損套用至原 RAW)',
-            file = 'RetouchMedium.lua',
-        },
-        {
-            title = 'Apple AI 皮膚去瑕 [強力修膚] (無損套用至原 RAW)',
-            file = 'RetouchStrong.lua',
-        },
-        {
-            title = 'Apple AI 清除自動修膚 (僅移除 AI 修復點與遮罩)',
+            title = 'AI 清除自動修膚 (僅移除 AI 修復點與遮罩)',
             file = 'RetouchClear.lua',
         },
         {
-            title = '⚙️ 選擇與設定 AI 修膚模型...',
+            title = '🪟 開啟編輯區浮動修膚面板...',
+            file = 'RetouchPanel.lua',
+        },
+        {
+            title = '⚙️ 選擇與設定 AI 修膚模型與強度...',
             file = 'ModelSettings.lua',
         },
     },
-    VERSION = { major = 1, minor = 4, revision = 0, build = 1 },
+    LrLibraryMenuItems = {
+        {
+            title = 'AI 皮膚去瑕 (無損套用至原 RAW)',
+            file = 'RetouchApply.lua',
+        },
+        {
+            title = 'AI 清除自動修膚 (僅移除 AI 修復點與遮罩)',
+            file = 'RetouchClear.lua',
+        },
+        {
+            title = '🪟 開啟編輯區浮動修膚面板...',
+            file = 'RetouchPanel.lua',
+        },
+        {
+            title = '⚙️ 選擇與設定 AI 修膚模型與強度...',
+            file = 'ModelSettings.lua',
+        },
+    },
+    VERSION = { major = 1, minor = 6, revision = 0, build = 1 },
 }

@@ -28,14 +28,13 @@ TRANSLATIONS = {
         "face_pm_btn": "選擇與設定 AI 模型...",
 
         "skin_name": "Antigravity AI 皮膚瑕疵修復",
-        "skin_menu_light": "AI 皮膚去瑕 [自然輕度] (無損套用至原 RAW)",
-        "skin_menu_medium": "AI 皮膚去瑕 [標準中度] (無損套用至原 RAW)",
-        "skin_menu_strong": "AI 皮膚去瑕 [強力修膚] (無損套用至原 RAW)",
+        "skin_menu_run": "AI 皮膚去瑕 (無損套用至原 RAW)",
         "skin_menu_clear": "AI 清除自動修膚 (僅移除 AI 修復點與遮罩)",
-        "skin_menu_cfg": "⚙️ 選擇與設定 AI 修膚模型...",
-        "skin_pm_title": "AI 修膚模型選擇 (config.json)",
-        "skin_pm_desc": "可隨時切換 ONNX 語義分割模型 (SegFormer + FaceParsing) 或 Apple Vision，亦可瀏覽選擇自訂 .onnx 檔案。",
-        "skin_pm_btn": "選擇與設定 AI 模型...",
+        "skin_menu_panel": "🪟 開啟編輯區浮動修膚面板...",
+        "skin_menu_cfg": "⚙️ 選擇與設定 AI 修膚模型與強度...",
+        "skin_pm_title": "AI 修膚模型與強度設定 (config.json)",
+        "skin_pm_desc": "可切換 ONNX / Apple Vision 模型，並調整修膚強度至 Lightroom 極限（總量 200%、紋理/清晰度/銳利度 -100、雜訊 +100）。",
+        "skin_pm_btn": "選擇模型與修膚強度...",
     },
     "zh-CN": {
         "tagger_name": "Antigravity AI 标签与相似分组",
@@ -54,14 +53,13 @@ TRANSLATIONS = {
         "face_pm_btn": "选择与设定 AI 模型...",
 
         "skin_name": "Antigravity AI 皮肤瑕疵修复",
-        "skin_menu_light": "AI 皮肤去瑕 [自然轻度] (无损应用至原 RAW)",
-        "skin_menu_medium": "AI 皮肤去瑕 [标准中度] (无损应用至原 RAW)",
-        "skin_menu_strong": "AI 皮肤去瑕 [强力修肤] (无损应用至原 RAW)",
+        "skin_menu_run": "AI 皮肤去瑕 (无损应用至原 RAW)",
         "skin_menu_clear": "AI 清除自动修肤 (仅移除 AI 修复点与蒙版)",
-        "skin_menu_cfg": "⚙️ 选择与设定 AI 修肤模型...",
-        "skin_pm_title": "AI 修肤模型选择 (config.json)",
-        "skin_pm_desc": "可随时切换 ONNX 语义分割模型 (SegFormer + FaceParsing) 或 Apple Vision，亦可浏览选择自定义 .onnx 文件。",
-        "skin_pm_btn": "选择与设定 AI 模型...",
+        "skin_menu_panel": "🪟 打开修改照片浮动修肤面板...",
+        "skin_menu_cfg": "⚙️ 选择与设定 AI 修肤模型与强度...",
+        "skin_pm_title": "AI 修肤模型与强度设定 (config.json)",
+        "skin_pm_desc": "可切换 ONNX / Apple Vision 模型，并调节修肤强度至 Lightroom 极限（总量 200%、纹理/清晰度/锐度 -100、降噪 +100）。",
+        "skin_pm_btn": "选择模型与修肤强度...",
     },
     "en-US": {
         "tagger_name": "Antigravity AI Tagger & Similarity Grouper",
@@ -80,14 +78,13 @@ TRANSLATIONS = {
         "face_pm_btn": "Select AI Model...",
 
         "skin_name": "Antigravity AI Skin Blemish Retouch",
-        "skin_menu_light": "AI Skin Retouch [Light] (Non-Destructive RAW)",
-        "skin_menu_medium": "AI Skin Retouch [Medium] (Non-Destructive RAW)",
-        "skin_menu_strong": "AI Skin Retouch [Strong] (Non-Destructive RAW)",
+        "skin_menu_run": "AI Skin Retouch (Non-Destructive RAW)",
         "skin_menu_clear": "AI Clear Auto Skin Retouch (Keep Manual Edits)",
-        "skin_menu_cfg": "⚙️ Skin Retouch AI Model Settings...",
-        "skin_pm_title": "AI Skin Retouch Model (config.json)",
-        "skin_pm_desc": "Switch between ONNX Semantic Parsing (SegFormer + FaceParsing), Apple Vision, or custom .onnx models.",
-        "skin_pm_btn": "Select AI Model...",
+        "skin_menu_panel": "🪟 Open Floating Develop Retouch Panel...",
+        "skin_menu_cfg": "⚙️ Skin Retouch AI Model & Strength Settings...",
+        "skin_pm_title": "AI Skin Retouch Model & Strength (config.json)",
+        "skin_pm_desc": "Switch ONNX / Apple Vision models and tune retouch strength up to full Lightroom limits (Amount 200%, Texture/Clarity/Sharpness -100, Noise +100).",
+        "skin_pm_btn": "Model & Strength Settings...",
     },
     "ja": {
         "tagger_name": "Antigravity AI タグ付け & 類似グルーピング",
@@ -106,14 +103,13 @@ TRANSLATIONS = {
         "face_pm_btn": "AI モデルを選択...",
 
         "skin_name": "Antigravity AI 肌レタッチ・しみ補正",
-        "skin_menu_light": "AI 肌レタッチ [ナチュラル弱] (元 RAW へ非破壊適用)",
-        "skin_menu_medium": "AI 肌レタッチ [標準中] (元 RAW へ非破壊適用)",
-        "skin_menu_strong": "AI 肌レタッチ [しっかり強] (元 RAW へ非破壊適用)",
+        "skin_menu_run": "AI 肌レタッチ (元 RAW へ非破壊適用)",
         "skin_menu_clear": "AI 自動肌レタッチを解除 (手動補正は保持)",
-        "skin_menu_cfg": "⚙️ 肌レタッチ AI モデル設定...",
-        "skin_pm_title": "AI 肌レタッチモデル設定 (config.json)",
-        "skin_pm_desc": "ONNX セマンティック分割 (SegFormer + FaceParsing)・Apple Vision・カスタム .onnx モデルを切り替えられます。",
-        "skin_pm_btn": "AI モデルを選択...",
+        "skin_menu_panel": "🪟 現像用フローティングパネルを開く...",
+        "skin_menu_cfg": "⚙️ 肌レタッチ AI モデル・強度設定...",
+        "skin_pm_title": "AI 肌レタッチモデル・強度設定 (config.json)",
+        "skin_pm_desc": "ONNX / Apple Vision モデル切替および Lightroom 上限（適用量 200%、テクスチャ/明瞭度/シャープ -100、ノイズ軽減 +100）までの強度調整が可能です。",
+        "skin_pm_btn": "モデル・強度設定...",
     },
 }
 
@@ -256,29 +252,43 @@ def main():
     LrToolkitIdentifier = 'com.antigravity.skinretouch',
     LrPluginName = '{lua_str(t["skin_name"])}',
     LrPluginInfoProvider = 'PluginInfoProvider.lua',
-    LrLibraryMenuItems = {{
+    LrExportMenuItems = {{
         {{
-            title = '{lua_str(t["skin_menu_light"])}',
-            file = 'RetouchLight.lua',
-        }},
-        {{
-            title = '{lua_str(t["skin_menu_medium"])}',
-            file = 'RetouchMedium.lua',
-        }},
-        {{
-            title = '{lua_str(t["skin_menu_strong"])}',
-            file = 'RetouchStrong.lua',
+            title = '{lua_str(t["skin_menu_run"])}',
+            file = 'RetouchApply.lua',
         }},
         {{
             title = '{lua_str(t["skin_menu_clear"])}',
             file = 'RetouchClear.lua',
         }},
         {{
+            title = '{lua_str(t["skin_menu_panel"])}',
+            file = 'RetouchPanel.lua',
+        }},
+        {{
             title = '{lua_str(t["skin_menu_cfg"])}',
             file = 'ModelSettings.lua',
         }},
     }},
-    VERSION = {{ major = 1, minor = 4, revision = 0, build = 1 }},
+    LrLibraryMenuItems = {{
+        {{
+            title = '{lua_str(t["skin_menu_run"])}',
+            file = 'RetouchApply.lua',
+        }},
+        {{
+            title = '{lua_str(t["skin_menu_clear"])}',
+            file = 'RetouchClear.lua',
+        }},
+        {{
+            title = '{lua_str(t["skin_menu_panel"])}',
+            file = 'RetouchPanel.lua',
+        }},
+        {{
+            title = '{lua_str(t["skin_menu_cfg"])}',
+            file = 'ModelSettings.lua',
+        }},
+    }},
+    VERSION = {{ major = 1, minor = 6, revision = 0, build = 1 }},
 }}
 """,
         )

@@ -4,29 +4,9 @@ local LrDialogs = import 'LrDialogs'
 local LrPathUtils = import 'LrPathUtils'
 local LrFileUtils = import 'LrFileUtils'
 local LrProgressScope = import 'LrProgressScope'
+local LrFunctionContext = import 'LrFunctionContext'
 
 local M = {}
-
-local STRENGTH_PRESETS = {
-    light = {
-        label = '自然輕度',
-        texture = -0.22,
-        clarity = -0.08,
-        noise = 0.12,
-    },
-    medium = {
-        label = '標準中度',
-        texture = -0.38,
-        clarity = -0.15,
-        noise = 0.22,
-    },
-    strong = {
-        label = '強力修膚',
-        texture = -0.58,
-        clarity = -0.25,
-        noise = 0.35,
-    },
-}
 
 local function resolveUnifiedRoot()
     local rootHint = LrPathUtils.child(_PLUGIN.path, 'engine_root.lua')
@@ -41,7 +21,53 @@ local function shellQuote(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
-local function runWithLiveProgress(cmd, progressFile, progress)
+local function clamp(v, lo, hi)
+    if v < lo then return lo end
+    if v > hi then return hi end
+    return v
+end
+
+local function loadSkinConfig()
+    local root = resolveUnifiedRoot()
+    local pyBin = root .. '/.venv/bin/python'
+    local cfgCli = root .. '/engine/config_cli.py'
+    local defaults = {
+        correction_amount = 1.0,
+        local_texture = -0.38,
+        local_clarity = -0.15,
+        local_noise = 0.22,
+        local_sharpness = 0.0,
+        blemish_threshold = 8.5,
+        max_spots = 35,
+    }
+    local checkPy = io.open(pyBin, 'r')
+    local checkCli = io.open(cfgCli, 'r')
+    if checkPy and checkCli then
+        checkPy:close()
+        checkCli:close()
+        local tmpLua = '/tmp/agy_skin_cfg_run.lua'
+        local rc = LrTasks.execute(shellQuote(pyBin) .. ' ' .. shellQuote(cfgCli) .. ' read ' .. shellQuote(tmpLua))
+        if rc == 0 then
+            local ok, tbl = pcall(dofile, tmpLua)
+            if ok and type(tbl) == 'table' and type(tbl.skin_retouch) == 'table' then
+                local sr = tbl.skin_retouch
+                defaults.correction_amount = clamp(tonumber(sr.correction_amount) or 1.0, 0.0, 2.0)
+                defaults.local_texture = clamp(tonumber(sr.local_texture) or -0.38, -1.0, 1.0)
+                defaults.local_clarity = clamp(tonumber(sr.local_clarity) or -0.15, -1.0, 1.0)
+                defaults.local_noise = clamp(tonumber(sr.local_noise) or 0.22, 0.0, 1.0)
+                defaults.local_sharpness = clamp(tonumber(sr.local_sharpness) or 0.0, -1.0, 1.0)
+                defaults.blemish_threshold = clamp(tonumber(sr.blemish_threshold) or 8.5, 2.0, 16.0)
+                defaults.max_spots = math.floor(clamp(tonumber(sr.max_spots) or 35, 0, 150))
+            end
+        end
+    else
+        if checkPy then checkPy:close() end
+        if checkCli then checkCli:close() end
+    end
+    return defaults
+end
+
+local function runWithLiveProgress(cmd, progressFile, progress, onStatus)
     local doneFile = progressFile .. '.done'
     local pidFile = progressFile .. '.pid'
     LrFileUtils.delete(progressFile)
@@ -77,6 +103,9 @@ local function runWithLiveProgress(cmd, progressFile, progress)
             end
             if capStr and capStr ~= '' then
                 progress:setCaption(capStr)
+                if type(onStatus) == 'function' then
+                    pcall(onStatus, capStr)
+                end
             end
         end
 
@@ -117,7 +146,14 @@ local function isAutoSpot(area)
         and area.Opacity == 0.92
 end
 
-local function getSelectedPhotos(catalog)
+local function getSelectedPhotos(catalog, currentOnly)
+    if currentOnly then
+        local active = catalog:getTargetPhoto()
+        if active then
+            return { active }
+        end
+        return {}
+    end
     local photos = catalog:getTargetPhotos()
     if not photos or #photos == 0 then
         local active = catalog:getTargetPhoto()
@@ -128,25 +164,59 @@ local function getSelectedPhotos(catalog)
     return photos
 end
 
-function M.run(strength)
+function M.run(opts)
+    opts = type(opts) == 'table' and opts or {}
+    if _G.AGY_SKIN_BUSY then
+        if type(opts.onStatus) == 'function' then
+            pcall(opts.onStatus, '⏳ 上一個修膚工作仍在進行中，請稍候...')
+        end
+        return
+    end
     math.randomseed(os.time())
-    local preset = STRENGTH_PRESETS[strength] or STRENGTH_PRESETS.medium
 
-    LrTasks.startAsyncTask(function()
+    LrFunctionContext.postAsyncTaskWithContext('AntigravitySkinRetouchRun', function(context)
+        _G.AGY_SKIN_BUSY = true
+        local progress = nil
+        context:addCleanupHandler(function()
+            if progress then
+                progress:done()
+                progress = nil
+            end
+            _G.AGY_SKIN_BUSY = false
+        end)
+
+        local function notifyStatus(txt)
+            if type(opts.onStatus) == 'function' then
+                opts.onStatus(txt)
+            end
+        end
+        local function notifyDone(txt)
+            if type(opts.onDone) == 'function' then
+                opts.onDone(txt)
+            end
+        end
+
         local catalog = LrApplication.activeCatalog()
-        local photos = getSelectedPhotos(catalog)
+        local photos = getSelectedPhotos(catalog, opts.currentOnly)
 
         if not photos or #photos == 0 then
-            LrDialogs.message('請先選取照片', '請先在 Lightroom Classic 選取要修復皮膚瑕疵的照片。', 'warning')
+            if opts.silent then
+                notifyDone('⚠️ 目前沒有選取任何照片')
+            else
+                LrDialogs.message('請先選取照片', '請先在 Lightroom Classic 選取要修復皮膚瑕疵的照片。', 'warning')
+            end
             return
         end
 
-        local progress = LrProgressScope({
-            title = string.format('AI 皮膚去瑕 [%s] (%d 張 RAW)', preset.label, #photos)
+        local cfg = loadSkinConfig()
+
+        progress = LrProgressScope({
+            title = string.format('AI 皮膚去瑕 (%d 張 RAW)', #photos)
         })
         progress:setCancelable(true)
         progress:setPortionComplete(0.01, 1.0)
         progress:setCaption('正在啟動 AI 皮膚分析引擎...')
+        notifyStatus(string.format('正在分析 %d 張照片...', #photos))
 
         local photoByPath = {}
         local pathLines = {}
@@ -189,24 +259,29 @@ function M.run(strength)
             checkEng:close()
             cmd = shellQuote(pyBin) .. ' ' .. shellQuote(pyEngine) .. ' '
                 .. shellQuote(tmpIn) .. ' ' .. shellQuote(tmpOut)
-                .. ' --strength ' .. shellQuote(strength)
                 .. ' --progress ' .. shellQuote(tmpProg)
         else
             if checkPy then checkPy:close() end
             if checkEng then checkEng:close() end
             local cliPath = LrPathUtils.child(_PLUGIN.path, 'skin_retouch_cli')
             cmd = shellQuote(cliPath) .. ' ' .. shellQuote(tmpIn) .. ' ' .. shellQuote(tmpOut)
-                .. ' --mode develop --strength ' .. shellQuote(strength)
+                .. ' --mode develop'
+                .. string.format(' --blemish-threshold %.2f --max-spots %d', cfg.blemish_threshold, cfg.max_spots)
         end
 
-        local exitCode, canceled = runWithLiveProgress(cmd, tmpProg, progress)
+        local exitCode, canceled = runWithLiveProgress(cmd, tmpProg, progress, notifyStatus)
         if canceled then
             progress:done()
+            notifyDone('已取消修膚作業')
             return
         end
         if exitCode ~= 0 then
             progress:done()
-            LrDialogs.message('修膚分析執行失敗', '引擎回傳錯誤碼：' .. tostring(exitCode), 'critical')
+            if opts.silent then
+                notifyDone('❌ 引擎錯誤碼：' .. tostring(exitCode))
+            else
+                LrDialogs.message('修膚分析執行失敗', '引擎回傳錯誤碼：' .. tostring(exitCode), 'critical')
+            end
             return
         end
 
@@ -224,14 +299,8 @@ function M.run(strength)
         progress:setPortionComplete(0.95, 1.0)
         progress:setCaption('正在無損套用至原 RAW 編輯參數（絕不刪除原圖）...')
 
-        catalog:withWriteAccessDo('Apple AI 皮膚去瑕 [' .. preset.label .. ']', function()
+        catalog:withWriteAccessDo('AI 皮膚去瑕', function()
             local kwBase = catalog:createKeyword('AI_已修膚', {}, true, nil, true)
-            local kwLevel = catalog:createKeyword('AI_修膚_' .. preset.label, {}, true, nil, true)
-            local allLevelKws = {
-                catalog:createKeyword('AI_修膚_自然輕度', {}, true, nil, true),
-                catalog:createKeyword('AI_修膚_標準中度', {}, true, nil, true),
-                catalog:createKeyword('AI_修膚_強力修膚', {}, true, nil, true),
-            }
 
             for _, res in ipairs(results) do
                 local origPhoto = photoByPath[res.inputPath]
@@ -245,7 +314,6 @@ function M.run(strength)
                     local oldRetouch = curDev.RetouchAreas
                     local retouchAreas = {}
                     if type(oldRetouch) == 'table' then
-                        -- Keep all user/Firefly spots, replace previous auto-generated Apple AI heal spots
                         for _, area in ipairs(oldRetouch) do
                             if not isAutoSpot(area) then
                                 table.insert(retouchAreas, area)
@@ -253,7 +321,7 @@ function M.run(strength)
                         end
                     end
 
-                    -- Append non-destructive Lightroom Heal spots (using Adobe's SourceX + OffsetY schema)
+                    -- Append non-destructive Lightroom Heal spots (Adobe SourceX + OffsetY schema)
                     for _, sp in ipairs(res.spots or {}) do
                         table.insert(retouchAreas, {
                             SpotType = 'heal',
@@ -289,9 +357,7 @@ function M.run(strength)
                         RetouchAreas = retouchAreas,
                     }
 
-                    -- Merge all skin brush dabs into ONE SINGLE Mask/Paint sub-mask (clean 1-row mask panel!)
-                    -- Note: Each "d x y" in Lightroom Dabs is an independent circular stamp, so disconnected skin
-                    -- regions (face / arms / torso / legs) never draw stray lines across eyes or clothes.
+                    -- Single merged Mask/Paint sub-mask with full Lightroom-limit slider values
                     local strokes = res.skinStrokes or {}
                     if #strokes > 0 then
                         local allDabCmds = {}
@@ -310,7 +376,9 @@ function M.run(strength)
                                 if lastR ~= st.r then
                                     table.insert(allDabCmds, string.format('r %.6f', st.r))
                                     if lastR == nil then
-                                        table.insert(allDabCmds, 'h 0.8500')
+                                        -- Soft 75% feather (h=0.25) + 100% solid Flow (f=1.0) eliminates overlapping rings & scalloped edges!
+                                        table.insert(allDabCmds, 'f 1.0000')
+                                        table.insert(allDabCmds, 'h 0.2500')
                                     end
                                     lastR = st.r
                                 end
@@ -333,16 +401,16 @@ function M.run(strength)
                             table.insert(keptMasks, {
                                 What = 'Correction',
                                 CorrectionActive = true,
-                                CorrectionAmount = 1,
+                                CorrectionAmount = cfg.correction_amount,
                                 CorrectionID = makeUUID(),
                                 CorrectionSyncID = makeSyncID(),
                                 CorrectionName = 'Apple AI 膚質柔化遮罩',
                                 CorrectionReferenceX = refX or 0.5,
                                 CorrectionReferenceY = refY or 0.5,
-                                LocalTexture = preset.texture,
-                                LocalClarity2012 = preset.clarity,
-                                LocalLuminanceNoise = preset.noise,
-                                LocalSharpness = 0,
+                                LocalTexture = cfg.local_texture,
+                                LocalClarity2012 = cfg.local_clarity,
+                                LocalLuminanceNoise = cfg.local_noise,
+                                LocalSharpness = cfg.local_sharpness,
                                 CorrectionMasks = {
                                     {
                                         What = 'Mask/Paint',
@@ -353,8 +421,8 @@ function M.run(strength)
                                         MaskValue = 1,
                                         MaskID = makeUUID(),
                                         MaskSyncID = makeSyncID(),
-                                        Flow = 0.85,
-                                        CenterWeight = 0.5,
+                                        Flow = 1.0,
+                                        CenterWeight = 0.25,
                                         Radius = firstR,
                                         Dabs = allDabCmds,
                                     }
@@ -364,46 +432,59 @@ function M.run(strength)
                         end
                     end
 
-                    origPhoto:applyDevelopSettings(updates, 'Apple AI 皮膚去瑕 [' .. preset.label .. ']')
-                    for _, lk in ipairs(allLevelKws) do
-                        origPhoto:removeKeyword(lk)
-                    end
+                    origPhoto:applyDevelopSettings(updates, 'AI 皮膚去瑕')
                     origPhoto:addKeyword(kwBase)
-                    origPhoto:addKeyword(kwLevel)
                 end
             end
         end)
 
+        progress:setPortionComplete(1.0, 1.0)
         progress:done()
+        progress = nil
 
         local backendUsed = (results[1] and results[1].backend) or 'Apple Vision'
-        local msg = string.format(
-            '已完成 AI 無損修膚 [%s]（直接套用於原 RAW，沒有另存副本或刪除原圖）！\n\n' ..
-            '• 使用模型：%s\n' ..
-            '• 已處理照片：%d 張（未偵測到人臉：%d 張）\n' ..
-            '• 自動建立皮膚污點修復點：%d 處\n' ..
-            '• 皮膚柔化遮罩參數：紋理 %d / 清晰度 %d / 雜訊減少 +%d\n\n' ..
-            '提示：可隨時在 lightroom_plugin/config.json 切換或調整模型設定。',
-            preset.label, backendUsed, processedCount, noFaceCount, totalSpots,
-            math.floor(preset.texture * 100),
-            math.floor(preset.clarity * 100),
-            math.floor(preset.noise * 100)
+        local shortMsg = string.format(
+            '✅ 已完成 %d 張（修復點 %d 處｜總量 %d%%）',
+            processedCount, totalSpots, math.floor(cfg.correction_amount * 100 + 0.5)
         )
-        LrDialogs.message('Apple AI 皮膚去瑕完成', msg, 'info')
+        if opts.silent then
+            notifyDone(shortMsg)
+        else
+            local msg = string.format(
+                '已完成 AI 無損修膚（直接套用於原 RAW，沒有另存副本或刪除原圖）！\n\n' ..
+                '• 使用模型：%s\n' ..
+                '• 已處理照片：%d 張（未偵測到人臉：%d 張）\n' ..
+                '• 自動建立皮膚污點修復點：%d 處\n' ..
+                '• 套用強度：總量 %d%% / 紋理 %+d / 清晰度 %+d / 雜訊 +%d / 銳利度 %+d\n\n' ..
+                '提示：在「編輯相片 (Develop)」可直接使用「檔案 → 增效模組額外項目」或浮動面板，無需切回圖庫。',
+                backendUsed, processedCount, noFaceCount, totalSpots,
+                math.floor(cfg.correction_amount * 100 + 0.5),
+                math.floor(cfg.local_texture * 100 + (cfg.local_texture >= 0 and 0.5 or -0.5)),
+                math.floor(cfg.local_clarity * 100 + (cfg.local_clarity >= 0 and 0.5 or -0.5)),
+                math.floor(cfg.local_noise * 100 + 0.5),
+                math.floor(cfg.local_sharpness * 100 + (cfg.local_sharpness >= 0 and 0.5 or -0.5))
+            )
+            LrDialogs.message('AI 皮膚去瑕完成', msg, 'info')
+        end
     end)
 end
 
-function M.clear()
+function M.clear(opts)
+    opts = type(opts) == 'table' and opts or {}
     LrTasks.startAsyncTask(function()
         local catalog = LrApplication.activeCatalog()
-        local photos = getSelectedPhotos(catalog)
+        local photos = getSelectedPhotos(catalog, opts.currentOnly)
         if not photos or #photos == 0 then
-            LrDialogs.message('請先選取照片', '請先在 Lightroom Classic 選取要清除 AI 修膚的照片。', 'warning')
+            if opts.silent then
+                if type(opts.onDone) == 'function' then pcall(opts.onDone, '⚠️ 目前沒有選取任何照片') end
+            else
+                LrDialogs.message('請先選取照片', '請先在 Lightroom Classic 選取要清除 AI 修膚的照片。', 'warning')
+            end
             return
         end
 
         local clearedCount = 0
-        catalog:withWriteAccessDo('清除 Apple AI 自動修膚', function()
+        catalog:withWriteAccessDo('清除 AI 自動修膚', function()
             local kwsToRemove = {
                 catalog:createKeyword('AI_已修膚', {}, true, nil, true),
                 catalog:createKeyword('AI_修膚_自然輕度', {}, true, nil, true),
@@ -447,7 +528,7 @@ function M.clear()
                 end
 
                 if changed then
-                    photo:applyDevelopSettings(updates, '清除 Apple AI 自動修膚')
+                    photo:applyDevelopSettings(updates, '清除 AI 自動修膚')
                     clearedCount = clearedCount + 1
                 end
                 for _, kw in ipairs(kwsToRemove) do
@@ -456,11 +537,17 @@ function M.clear()
             end
         end)
 
-        LrDialogs.message(
-            '清除完成',
-            string.format('已從 %d 張照片移除 Apple AI 修復點與膚質遮罩（你的其他調色與手動修復點均完整保留）。', clearedCount),
-            'info'
-        )
+        if opts.silent then
+            if type(opts.onDone) == 'function' then
+                pcall(opts.onDone, string.format('🧹 已清除 %d 張照片的 AI 修膚', clearedCount))
+            end
+        else
+            LrDialogs.message(
+                '清除完成',
+                string.format('已從 %d 張照片移除 AI 修復點與膚質遮罩（你的其他調色與手動修復點均完整保留）。', clearedCount),
+                'info'
+            )
+        end
     end)
 end
 

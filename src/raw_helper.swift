@@ -1,6 +1,7 @@
 import Foundation
 import Vision
 import ImageIO
+import CoreImage
 import CoreGraphics
 import UniformTypeIdentifiers
 
@@ -85,6 +86,8 @@ if let idx = args.firstIndex(of: "--max-size"), idx + 1 < args.count, let v = In
 }
 let needPersonMask = args.contains("--person-mask")
 let fastPreview = args.contains("--fast-preview")
+let rawSensorMode = args.contains("--raw-sensor")
+let sharedCIContext = CIContext(options: [.useSoftwareRenderer: false])
 var progressFile: String? = nil
 if let idx = args.firstIndex(of: "--progress"), idx + 1 < args.count {
     progressFile = args[idx + 1]
@@ -144,7 +147,22 @@ for i in 0..<paths.count {
             let orient = readExifOrientation(from: props)
 
             var cg: CGImage? = nil
-            if fastPreview {
+            if rawSensorMode,
+               UTType(filenameExtension: url.pathExtension)?.conforms(to: .rawImage) == true,
+               let rf = CIRAWFilter(imageURL: url) {
+                let nat = rf.nativeSize
+                let maxNat = max(nat.width, nat.height)
+                if maxNat > 0 {
+                    // Disable embedded lens distortion correction so pixel coords match
+                    // Adobe Lightroom Classic's pre-Lens-Profile RAW sensor mask space 1:1.
+                    rf.isLensCorrectionEnabled = false
+                    rf.scaleFactor = Float(min(1.0, Double(maxSize) / Double(maxNat)))
+                    if let ciOut = rf.outputImage {
+                        cg = sharedCIContext.createCGImage(ciOut, from: ciOut.extent)
+                    }
+                }
+            }
+            if cg == nil && fastPreview {
                 let fastOpts: [CFString: Any] = [
                     kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
                     kCGImageSourceCreateThumbnailWithTransform: true,

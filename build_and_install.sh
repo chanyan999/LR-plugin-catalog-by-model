@@ -71,7 +71,7 @@ mkdir -p "$SCRIPT_DIR/engine"
 echo "1. 編譯共用 macOS RAW 解碼與人像去背輔助程式 (engine/raw_helper)..."
 swiftc -O "$SCRIPT_DIR/src/raw_helper.swift" \
   -o "$SCRIPT_DIR/engine/raw_helper" \
-  -framework Vision -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers
+  -framework Vision -framework CoreImage -framework ImageIO -framework CoreGraphics -framework UniformTypeIdentifiers
 chmod +x "$SCRIPT_DIR/engine/raw_helper"
 
 echo "2. 編譯 AntigravityAutoTagger (標籤與相似度分組引擎)..."
@@ -86,11 +86,16 @@ swiftc -O "$SCRIPT_DIR/src/face_group_cli.swift" \
   -framework Vision -framework ImageIO -framework CoreGraphics
 chmod +x "$SCRIPT_DIR/AntigravityFaceGrouper.lrplugin/face_group_cli"
 
-echo "4. 編譯 AntigravitySkinRetouch Apple 備援引擎..."
+echo "4. 編譯 AntigravitySkinRetouch Apple 備援引擎與浮動置前面板..."
 swiftc -O "$SCRIPT_DIR/src/skin_retouch_cli.swift" \
   -o "$SCRIPT_DIR/AntigravitySkinRetouch.lrplugin/skin_retouch_cli" \
   -framework Vision -framework CoreImage -framework ImageIO -framework CoreGraphics -framework Accelerate -framework UniformTypeIdentifiers
 chmod +x "$SCRIPT_DIR/AntigravitySkinRetouch.lrplugin/skin_retouch_cli"
+
+swiftc -O "$SCRIPT_DIR/src/retouch_panel_app.swift" \
+  -o "$SCRIPT_DIR/engine/retouch_panel_app" \
+  -framework AppKit
+chmod +x "$SCRIPT_DIR/engine/retouch_panel_app"
 
 chmod +x \
   "$SCRIPT_DIR/engine/skin_retouch_engine.py" \

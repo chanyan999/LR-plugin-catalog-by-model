@@ -84,7 +84,7 @@ def write_progress(progress_file, fraction, caption):
         pass
 
 
-def decode_raws(paths_file, max_size=1600, person_mask=False, fast_preview=False, progress_file=None, progress_range=None):
+def decode_raws(paths_file, max_size=1600, person_mask=False, fast_preview=False, raw_sensor=False, progress_file=None, progress_range=None):
     tmp_dir = tempfile.mkdtemp(prefix="agy_raw_")
     manifest = os.path.join(tmp_dir, "manifest.json")
     helper = os.path.join(ROOT_DIR, "engine", "raw_helper")
@@ -93,6 +93,8 @@ def decode_raws(paths_file, max_size=1600, person_mask=False, fast_preview=False
         cmd.append("--person-mask")
     if fast_preview:
         cmd.append("--fast-preview")
+    if raw_sensor:
+        cmd.append("--raw-sensor")
     if progress_file:
         cmd.extend(["--progress", progress_file])
         if progress_range:

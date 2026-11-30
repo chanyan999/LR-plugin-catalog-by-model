@@ -106,6 +106,19 @@ func loadImage(url: URL, maxPixelSize: Int?) -> (CGImage, CFDictionary?)? {
     guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
     let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil)
     if let maxPx = maxPixelSize {
+        if UTType(filenameExtension: url.pathExtension)?.conforms(to: .rawImage) == true,
+           let rf = CIRAWFilter(imageURL: url) {
+            let nat = rf.nativeSize
+            let maxNat = max(nat.width, nat.height)
+            if maxNat > 0 {
+                rf.isLensCorrectionEnabled = false
+                rf.scaleFactor = Float(min(1.0, Double(maxPx) / Double(maxNat)))
+                let ctx = CIContext(options: [.useSoftwareRenderer: false])
+                if let ciOut = rf.outputImage, let cg = ctx.createCGImage(ciOut, from: ciOut.extent) {
+                    return (cg, props)
+                }
+            }
+        }
         let opts: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -342,8 +355,13 @@ func analyzeAndRetouch(
     url: URL,
     mode: String,
     strength: Strength,
-    outputPath: String?
+    outputPath: String?,
+    customBlemishThreshold: Float? = nil,
+    customMaxSpots: Int? = nil
 ) -> RetouchResult? {
+    let effBlemishThreshold = customBlemishThreshold ?? strength.blemishThreshold
+    let effRingMin = customBlemishThreshold.map { max(1.2, $0 * 0.52) } ?? strength.ringContrastMin
+    let effMaxSpots = customMaxSpots ?? strength.maxSpots
     // Pass 1: Work at high analysis resolution (~2400px max) so small skin blemishes on full-body portraits stay crisp!
     guard let (workImg, origProps) = loadImage(url: url, maxPixelSize: 2400) else { return nil }
     let exifOrient = readExifOrientation(from: origProps)
@@ -652,7 +670,7 @@ func analyzeAndRetouch(
         let sDarkRed = darkDiff * 0.95 + redDiff * 2.20
         let sBright  = brightDiff * 0.85
         let s = max(sDarkRed, sBright)
-        if s > strength.blemishThreshold {
+        if s > effBlemishThreshold {
             blemishScore[i] = s
         }
     }
@@ -746,7 +764,7 @@ func analyzeAndRetouch(
                         let dR = max(0, centerR - redness[rIdx])
                         contrast = dL * 0.95 + dR * 2.20
                     }
-                    if contrast >= strength.ringContrastMin {
+                    if contrast >= effRingMin {
                         contrastPass += 1
                     }
                 }
@@ -775,7 +793,7 @@ func analyzeAndRetouch(
         }
         if !overlaps {
             keptSpots.append(sp)
-            if keptSpots.count >= strength.maxSpots { break }
+            if keptSpots.count >= effMaxSpots { break }
         }
     }
 
@@ -1071,6 +1089,14 @@ var strength: Strength = .medium
 if let sIdx = args.firstIndex(of: "--strength"), sIdx + 1 < args.count, let st = Strength(rawValue: args[sIdx + 1]) {
     strength = st
 }
+var customBlemishThresh: Float? = nil
+if let bIdx = args.firstIndex(of: "--blemish-threshold"), bIdx + 1 < args.count, let bv = Float(args[bIdx + 1]) {
+    customBlemishThresh = bv
+}
+var customMaxSpots: Int? = nil
+if let mIdx = args.firstIndex(of: "--max-spots"), mIdx + 1 < args.count, let mv = Int(args[mIdx + 1]) {
+    customMaxSpots = mv
+}
 
 guard let content = try? String(contentsOfFile: pathsFile, encoding: .utf8) else {
     fputs("Failed to read paths file: \(pathsFile)\n", stderr)
@@ -1092,7 +1118,14 @@ for p in paths {
             let base = url.deletingPathExtension().lastPathComponent
             outImgPath = dir.appendingPathComponent("\(base)_AI修膚.jpg").path
         }
-        if let res = analyzeAndRetouch(url: url, mode: mode, strength: strength, outputPath: outImgPath) {
+        if let res = analyzeAndRetouch(
+            url: url,
+            mode: mode,
+            strength: strength,
+            outputPath: outImgPath,
+            customBlemishThreshold: customBlemishThresh,
+            customMaxSpots: customMaxSpots
+        ) {
             results.append(res)
             fputs("Processed \(url.lastPathComponent): faces=\(res.faceCount), blemishes=\(res.blemishCount)\n", stderr)
         }

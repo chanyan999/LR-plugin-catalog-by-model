@@ -13,6 +13,7 @@ __pycache__/
 
 # Compiled macOS native binaries (users build via ./build_and_install.sh)
 engine/raw_helper
+engine/retouch_panel_app
 AntigravityAutoTagger.lrplugin/analyze_cli
 AntigravityFaceGrouper.lrplugin/face_group_cli
 AntigravitySkinRetouch.lrplugin/skin_retouch_cli
